@@ -543,6 +543,17 @@ body.mode-present main, body.mode-present .topbar { visibility: hidden; }
 .s-eqs span { font-family: var(--font-mono); font-size: 1.1cqw; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cold); }
 .s-eqs b { font-family: var(--font-mono); font-size: 1.9cqw; font-weight: 500; }
 
+/* blocos explicativos: rótulo, ideia em uma linha e explicação curta */
+.s-ideas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4cqw; }
+.s-ideas-col { grid-template-columns: 1fr; gap: 1cqw; }
+.s-ideas > div { padding: 1.3cqw 1.6cqw; border-radius: 10px; background: var(--glass); display: grid; gap: 0.35cqw; align-content: start; }
+.s-ideas span { font-family: var(--font-mono); font-size: 1.05cqw; text-transform: uppercase; letter-spacing: 0.08em; color: var(--cold); }
+.s-ideas b { font-size: 1.85cqw; line-height: 1.2; }
+.s-ideas p { font-size: 1.35cqw !important; line-height: 1.4; margin: 0; }
+.s-ideas-col b { font-size: 1.6cqw; }
+.s-ideas-col p { font-size: 1.25cqw !important; }
+.s-calc.s-plain b { font-size: 3.4cqw; }
+.s-calc.s-plain p { font-family: var(--font-body); font-size: 1.7cqw !important; line-height: 1.5; color: var(--ink); }
 .s-sensors { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4cqw; }
 .s-sensors > div { padding: 1.6cqw; border-radius: 12px; background: var(--glass); display: grid; gap: 0.5cqw; }
 .s-sensors b { font-size: 1.8cqw; }
@@ -644,7 +655,8 @@ body.mode-present main, body.mode-present .topbar { visibility: hidden; }
   .s-title { font-size: 1.7rem; }
   .s-hero { font-size: 2.2rem; max-width: none; }
   .s-body, .s-text, .s-body p, .s-steps, .s-lede, .s-team, .s-table, .s-refs { font-size: 0.95rem !important; }
-  .s-split, .s-media, .s-stats, .s-eqs, .s-calc, .s-concl, .s-sensors, .s-team { grid-template-columns: 1fr; }
+  .s-split, .s-media, .s-stats, .s-eqs, .s-ideas, .s-calc, .s-concl, .s-sensors, .s-team { grid-template-columns: 1fr; }
+  .s-ideas b { font-size: 1.05rem; } .s-ideas span, .s-ideas p { font-size: 0.85rem !important; }
   .s-stats b, .s-calc b { font-size: 2.2rem; }
   .s-eqs b, .s-sensors b, .s-card h3, .s-concl b { font-size: 1.1rem; }
   .s-eqs span, .s-calc span, .s-calc p, .s-card b, .s-concl span, .s-stats span, .s-sensors span { font-size: 0.85rem !important; }
