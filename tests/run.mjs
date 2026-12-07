@@ -93,4 +93,44 @@ check("comparações partem das mesmas temperaturas e evoluem de modo determiní
   assert.ok(sb.hyd.q < sa.hyd.q); near(sb.tCpu, repeated.tCpu, 1e-9);
   console.log(`  Bomba 70 %: Q=${sb.hyd.q.toFixed(4)} L/min; Re=${sb.hyd.re.toFixed(0)}; P=${sb.hyd.pHyd.toFixed(5)} W`);
 });
+// ---------- tutor da área do Carlos ----------
+const { Tutor, QUESTIONS, checkAnswer, parseNumbers, parseVars } = await import(await load("tutor"));
+const ctx = { screen: 5 };
+check("tutor lê números escritos de vários jeitos", () => {
+  near(parseNumbers("2,5e-5")[0], 2.5e-5, 1e-12);
+  near(parseNumbers("2,5 x 10^-5 m³/s")[0], 2.5e-5, 1e-12);
+  near(parseNumbers("2,5 × 10⁻⁵")[0], 2.5e-5, 1e-12);
+  near(parseNumbers("0,000025")[0], 2.5e-5, 1e-12);
+  assert.deepEqual(parseNumbers("4.394"), [4.394, 4394]);
+  near(parseNumbers("1.234,5")[0], 1234.5, 1e-9);
+});
+check("tutor corrige respostas de banca", () => {
+  const re = QUESTIONS.find((q) => q.q.startsWith("Calcule o Reynolds"));
+  assert.equal(checkAnswer(re, "4.394"), "ok"); assert.equal(checkAnswer(re, "deu uns 4400"), "ok"); assert.equal(checkAnswer(re, "2300"), "wrong");
+  const mu = QUESTIONS.find((q) => q.unit === "mPa·s");
+  assert.equal(checkAnswer(mu, "0,72"), "ok"); assert.equal(checkAnswer(mu, "0,00072 Pa.s"), "ok");
+  const forces = QUESTIONS.find((q) => q.q.includes("quais forças"));
+  assert.equal(checkAnswer(forces, "Inércia e viscosas"), "ok"); assert.equal(checkAnswer(forces, "inércia"), "partial");
+  for (const q of QUESTIONS) if (q.kind === "num") assert.equal(checkAnswer(q, String(q.answer)), "ok", q.q);
+});
+check("tutor calcula Re com os valores da mensagem", () => {
+  const v = parseVars("Re com D = 8 mm, Q = 1 L/min e μ = 1,6 mPa·s");
+  near(v.D, 0.008, 1e-12); near(v.Q, 1, 1e-12); near(v.mu, 1.6e-3, 1e-12);
+  near(parseVars("vazão de 2,5e-5 m3/s").Q, 1.5, 1e-9);
+  const r = new Tutor().reply("calcule Re com V = 0,318", ctx).text;
+  assert.match(r, /Re ≈ 4\.39\d → turbulento/);
+  assert.match(new Tutor().reply("e se Q = 1 L/min?", ctx).text, /transição/);
+});
+check("tutor responde conceitos e conduz o treino", () => {
+  const t = new Tutor();
+  assert.match(t.reply("O que é Reynolds?", ctx).text, /inércia/);
+  assert.match(t.reply("Por que μ cai com a temperatura?", ctx).text, /coesão/);
+  assert.match(t.reply("Viscosidade cinemática", ctx).text, /ν = μ\/ρ/);
+  assert.match(t.reply("Limites dos regimes", ctx).text, /2\.300/);
+  assert.match(t.reply("e ainda tem mais isso aqui sem sentido", ctx).text, /Não achei/); // "e ai" não pode casar com "e ainda"
+  const q = t.reply("me teste da tela 6", ctx);
+  assert.match(q.text, /Tela 6/); assert.ok(t.waiting);
+  t.reply("não sei", ctx); assert.ok(!t.waiting); assert.equal(t.score.total, 1);
+  assert.match(t.reply("qual o Re agora?", { screen: 5, live: { q: 1.5, v: 0.318, vChannel: 0.625, re: 4394, regime: "turbulento", rho: 994, mu: 0.72e-3, fluid: "Água", pump: 100 } }).text, /Bancada agora/);
+});
 console.log(`${passed} verificações passaram.`);

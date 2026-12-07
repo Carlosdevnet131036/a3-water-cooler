@@ -640,3 +640,128 @@ body.mode-present main, body.mode-present .topbar { visibility: hidden; }
   .mount .canvas3d { aspect-ratio: 1 / 1; height: auto; }
   .mount #gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---------- área do Carlos (#carlos) ---------- */
+/* Layout: tela 16:9 viva à esquerda, painel de revisão à direita, chat flutuante no canto. Cor do Carlos = --ok. */
+body.mode-carlos { overflow: hidden; }
+body.mode-carlos main, body.mode-carlos .topbar { visibility: hidden; }
+.carlos {
+  --me: var(--ok);
+  position: fixed; inset: 0; z-index: 40; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg); color: var(--ink);
+  padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(12px, env(safe-area-inset-left, 0px));
+}
+.carlos[hidden] { display: none; }
+.carlos-top { display: flex; align-items: center; gap: 10px; padding-block: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.carlos-top .button { min-height: 34px; font-size: 0.82rem; }
+.carlos-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; line-height: 1.1; }
+.carlos-brand i { font-style: normal; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--me); color: var(--surface); }
+.carlos-brand small { display: block; font-family: var(--font-mono); font-weight: 400; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.04em; }
+.carlos-tabs { display: flex; gap: 6px; margin-left: 8px; }
+.carlos-tabs button { display: flex; align-items: center; gap: 8px; border-radius: 10px; padding: 5px 12px 5px 6px; font-size: 0.82rem; }
+.carlos-tabs button b { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-mono); border: 1.5px solid var(--me); color: var(--me); }
+.carlos-tabs button[aria-selected="true"] { border-color: var(--me); background: color-mix(in srgb, var(--me) 12%, var(--surface)); }
+.carlos-tabs button[aria-selected="true"] b { background: var(--me); color: var(--surface); }
+
+.carlos-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: 14px; min-height: 0; padding-block: 12px; }
+.carlos-left { display: grid; grid-template-rows: auto auto auto; align-content: start; gap: 10px; min-height: 0; overflow: auto; padding-right: 2px; }
+.carlos-stage { container-type: size; display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 210px); }
+.carlos-stage .slide-frame { border-color: color-mix(in srgb, var(--me) 45%, var(--line)); }
+.carlos-under { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.carlos-under button { width: 52px; min-height: 34px; }
+.carlos-under .deck-count { min-width: 160px; }
+.carlos-sitenotes { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 10px 14px; font-size: 0.92rem; color: var(--muted); }
+.carlos-sitenotes summary { cursor: pointer; font-weight: 600; color: var(--ink); font-size: 0.85rem; }
+.carlos-sitenotes p { margin-top: 6px; }
+
+.carlos-side { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.carlos-ptabs { display: flex; border-bottom: 1px solid var(--line); }
+.carlos-ptabs button { flex: 1; border: 0; border-radius: 0; padding: 10px 6px; font-size: 0.85rem; font-weight: 600; color: var(--muted); background: none; border-bottom: 3px solid transparent; }
+.carlos-ptabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--me); }
+.pill { display: inline-block; font-family: var(--font-mono); font-size: 0.7rem; padding: 0 6px; border-radius: 999px; background: var(--glass); color: var(--muted); font-weight: 500; }
+.pill:empty { display: none; }
+.carlos-panel { overflow: auto; padding: 14px 16px 90px; display: grid; gap: 12px; align-content: start; }
+.carlos-panel h4 { margin: 4px 0 0; font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--me); font-weight: 500; }
+.c-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.c-tools button { font-size: 0.82rem; }
+.c-tools button.on { border-color: var(--me); color: var(--me); }
+.c-timer { margin-left: auto; font-family: var(--font-mono); font-size: 0.85rem; font-variant-numeric: tabular-nums; color: var(--muted); }
+.c-timer.late { color: var(--hot); font-weight: 600; }
+.c-speech { font-size: 1.02rem; line-height: 1.65; padding: 12px 14px; border-radius: 10px; background: var(--bg); border-left: 4px solid var(--me); }
+.c-speech span { cursor: pointer; border-radius: 3px; padding: 1px 0; }
+.c-speech span:hover { background: var(--glass); }
+.c-speech span.on { background: color-mix(in srgb, var(--warn) 30%, var(--surface)); }
+.c-best { font-size: 0.82rem; color: var(--muted); }
+.c-summary { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; font-size: 0.92rem; }
+.c-review { display: grid; gap: 8px; }
+.c-point { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--line); display: grid; gap: 4px; font-size: 0.9rem; }
+.c-point p { color: var(--muted); }
+.c-point.fix { border-color: var(--hot); background: color-mix(in srgb, var(--hot) 7%, var(--surface)); }
+.c-point.fix b { color: var(--hot); }
+.c-point.tip b { color: var(--cold); }
+.c-progress { height: 8px; border-radius: 999px; background: var(--glass); overflow: hidden; }
+.c-progress i { display: block; height: 100%; width: 0; background: var(--me); transition: width 0.3s; }
+.c-check { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.c-check label { display: flex; gap: 10px; align-items: flex-start; padding: 6px 4px; border-radius: 6px; cursor: pointer; font-size: 0.92rem; }
+.c-check label:hover { background: var(--bg); }
+.c-check input { accent-color: var(--me); margin-top: 4px; }
+.c-check label:has(input:checked) { color: var(--muted); text-decoration: line-through; }
+.c-numbers { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.c-numbers th, .c-numbers td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.c-numbers th { font-weight: 500; color: var(--muted); width: 45%; }
+.c-numbers td { font-family: var(--font-mono); font-size: 0.82rem; }
+.c-noteform { display: grid; gap: 6px; }
+.c-noteform textarea { font: inherit; font-size: 0.92rem; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); resize: vertical; }
+.c-noteform button { justify-self: start; }
+.c-notes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.c-notes li { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: grid; grid-template-columns: auto 1fr auto; gap: 4px 8px; align-items: start; font-size: 0.9rem; }
+.c-notes li p { grid-column: 1 / -1; white-space: pre-wrap; }
+.c-notes li small { color: var(--muted); font-size: 0.75rem; grid-row: 1; grid-column: 2; }
+.c-notes li button { grid-row: 1; grid-column: 3; font-size: 0.72rem; padding: 2px 8px; }
+.c-notes li.empty { display: block; color: var(--muted); border-style: dashed; }
+
+/* chat flutuante */
+.chat-fab {
+  position: fixed; right: max(18px, env(safe-area-inset-right, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); z-index: 45;
+  padding: 12px 18px; font-weight: 600; font-size: 0.95rem; background: var(--me); border-color: var(--me); color: var(--surface);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 25%, transparent);
+}
+.chat-fab.on { background: var(--surface); color: var(--me); }
+.chat {
+  position: fixed; right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 58px); z-index: 45;
+  width: min(390px, calc(100vw - 24px)); height: min(560px, calc(100vh - 120px));
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 16px 48px color-mix(in srgb, var(--ink) 28%, transparent);
+}
+.chat[hidden] { display: none; }
+.chat header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: color-mix(in srgb, var(--me) 12%, var(--surface)); border-bottom: 1px solid var(--line); }
+.chat header div { flex: 1; display: grid; line-height: 1.2; }
+.chat header small { font-size: 0.72rem; color: var(--muted); }
+.chat header button { padding: 2px 10px; font-size: 0.78rem; }
+#cChatClose { font-size: 1.1rem; line-height: 1; padding: 2px 10px 4px; }
+.chat-log { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 88%; padding: 8px 12px; border-radius: 14px; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.msg.bot { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.msg.me { align-self: flex-end; background: var(--me); color: var(--surface); border-bottom-right-radius: 4px; }
+.chat-chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 12px 8px; }
+.chat-chips:empty { display: none; }
+.chat-chips button { font-size: 0.78rem; padding: 4px 10px; border-color: var(--me); color: var(--me); }
+.chat-form { display: flex; gap: 6px; padding: 10px 12px; border-top: 1px solid var(--line); }
+.chat-form input { flex: 1; min-width: 0; font: inherit; font-size: 0.92rem; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); }
+.chat-form button { background: var(--me); border-color: var(--me); color: var(--surface); font-weight: 600; }
+
+@media (max-width: 1180px) {
+  .carlos { overflow: auto; grid-template-rows: auto auto; align-content: start; }
+  .carlos-body { grid-template-columns: 1fr; min-height: auto; }
+  .carlos-left { overflow: visible; min-height: auto; }
+  .carlos-side { min-height: 480px; }
+  .carlos-tabs button span { display: none; }
+  .carlos-tabs button { padding: 5px 6px; }
+}
+@media (max-width: 760px) {
+  .carlos-stage { container-type: normal; aspect-ratio: auto; max-height: none; display: block; }
+  .carlos-brand small, #cDeck { display: none; }
+  .carlos-tabs { margin-left: 0; }
+  .chat { right: 8px; left: 8px; width: auto; bottom: 74px; height: min(70vh, 560px); }
+}

@@ -14,7 +14,7 @@ interface Api {
 
 type Speaker = "Alexandre" | "Carlos" | "Daniela" | "Raffael" | "Victor" | "Todos";
 
-interface Slide {
+export interface Slide {
   speaker: Speaker;
   title: string;
   html: string;
@@ -52,7 +52,7 @@ function viscosityChart() {
   return `<svg class="visc" viewBox="0 0 500 290" role="img" aria-label="Viscosidade da água em função da temperatura">${grid}<path d="${path}" class="v-line"/>${dots}</svg>`;
 }
 
-const SLIDES: Slide[] = [
+export const SLIDES: Slide[] = [
   {
     speaker: "Alexandre",
     title: "Capa",
@@ -318,7 +318,15 @@ const SPEAKER_CLASS: Record<Speaker, string> = {
   Alexandre: "sp-1", Carlos: "sp-2", Daniela: "sp-3", Raffael: "sp-4", Victor: "sp-5", Todos: "sp-0",
 };
 
-export function initPresentation(api: Api) {
+/** O que outras áreas (a área do Carlos) usam para mostrar uma tela com os componentes vivos. */
+export interface PresentationApi {
+  /** Pinta a tela de índice i dentro de target, emprestando os componentes da página. */
+  renderSlide(target: HTMLElement, i: number): void;
+  /** Devolve os componentes emprestados ao lugar original. */
+  release(): void;
+}
+
+export function initPresentation(api: Api): PresentationApi {
   const $ = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector(s) as T;
   const deck = $("#deck");
   const stage = $("#deckStage");
@@ -353,21 +361,21 @@ export function initPresentation(api: Api) {
     dots.appendChild(b);
   });
 
-  function render() {
+  // pinta uma tela em qualquer contêiner (o palco do modo apresentação ou a área do Carlos)
+  function paint(target: HTMLElement, s: Slide) {
     returnAll();
-    const s = SLIDES[index];
-    stage.innerHTML = `<div class="slide-frame">${s.html}</div>`;
-    stage.querySelectorAll<HTMLElement>("[data-mount]").forEach((slot) => {
+    target.innerHTML = `<div class="slide-frame">${s.html}</div>`;
+    target.querySelectorAll<HTMLElement>("[data-mount]").forEach((slot) => {
       for (const sel of MOUNTS[slot.dataset.mount!]) document.querySelectorAll(sel).forEach((el) => slot.appendChild(el));
     });
-    stage.querySelectorAll<HTMLButtonElement>("[data-scenario]").forEach((b) =>
+    target.querySelectorAll<HTMLButtonElement>("[data-scenario]").forEach((b) =>
       b.addEventListener("click", () => {
         api.applyScenario(b.dataset.scenario as Scenario);
-        stage.querySelectorAll("[data-scenario]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+        target.querySelectorAll("[data-scenario]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
       }),
     );
     if (s.scenario) api.applyScenario(s.scenario);
-    if (stage.querySelector('[data-mount="model3d"]')) {
+    if (target.querySelector('[data-mount="model3d"]')) {
       const v = s.view3d ?? { view: "home" as View3d };
       api.scene3d.showcase(!!v.showcase);
       api.scene3d.setCut(!!v.cut);
@@ -375,14 +383,19 @@ export function initPresentation(api: Api) {
       api.scene3d.setHeat(!!v.heat);
       if (!v.showcase) api.scene3d.focus(v.view);
     } else api.scene3d.showcase(false);
-    stage.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((b) =>
+    target.querySelectorAll<HTMLButtonElement>("[data-view]").forEach((b) =>
       b.addEventListener("click", () => {
         api.scene3d.focus(b.dataset.view as View3d);
-        stage.querySelectorAll("[data-view]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
+        target.querySelectorAll("[data-view]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
       }),
     );
-    const first = stage.querySelector(`[data-scenario="${s.scenario ?? ""}"]`);
+    const first = target.querySelector(`[data-scenario="${s.scenario ?? ""}"]`);
     first?.setAttribute("aria-pressed", "true");
+  }
+
+  function render() {
+    const s = SLIDES[index];
+    paint(stage, s);
     notesPanel.textContent = s.notes;
     $("#deckCount").textContent = `${index + 1} / ${SLIDES.length}`;
     dots.querySelectorAll("button").forEach((d, i) => d.setAttribute("aria-selected", String(i === index)));
@@ -499,13 +512,14 @@ export function initPresentation(api: Api) {
   document.addEventListener("keyup", (e) => { if (e.key === "z" || e.key === "Z") setZoom(false); });
   window.addEventListener("blur", () => setZoom(false));
 
-  // ---------- troca de modo pelo endereço (#apresentacao / #estudo) ----------
+  // ---------- troca de modo pelo endereço (#apresentacao / #estudo / #carlos) ----------
   function route() {
     const m = /^#apresentacao(?:\/(\d+))?$/.exec(location.hash);
     const present = !!m;
-    if (m?.[1] && present === open) { go(Number(m[1]) - 1); return; } // endereço com outra tela
+    const mode = present ? "present" : /^#carlos(\/|$)/.test(location.hash) ? "carlos" : "study";
     document.querySelectorAll(".mode-tab").forEach((a) =>
-      a.toggleAttribute("aria-current", (a as HTMLElement).dataset.mode === (present ? "present" : "study")));
+      a.toggleAttribute("aria-current", (a as HTMLElement).dataset.mode === mode));
+    if (m?.[1] && present === open) { go(Number(m[1]) - 1); return; } // endereço com outra tela
     if (present === open) return;
     open = present;
     deck.hidden = !present;
@@ -529,4 +543,9 @@ export function initPresentation(api: Api) {
   }
   window.addEventListener("hashchange", route);
   route();
+
+  return {
+    renderSlide: (target, i) => paint(target, SLIDES[i]),
+    release: () => { returnAll(); api.scene3d.showcase(false); },
+  };
 }
