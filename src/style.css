@@ -25,7 +25,7 @@
   --radius: 10px;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]):not([data-theme="projector"]) {
+  :root:not([data-theme="light"]):not([data-theme="projector"]):not([data-theme="navy"]) {
     --bg: #0b131a; --surface: #111c25; --band: #0f1922; --ink: #e3ecf2; --muted: #93a6b4;
     --line: #22323e; --line-strong: #4f6473; --cold: #3cc3e0; --hot: #ff6b4a; --copper: #d08a4a;
     --ok: #4cc27a; --warn: #f2b134; --glass: #13232e; --metal: #2a3944; --fan-bg: #22313b;
@@ -40,6 +40,17 @@
   --rad-bg: #1f2d37; --rad-fin: #3e5260; --flow: rgba(255, 255, 255, 0.7);
   color-scheme: dark;
 }
+
+/* tema do modo apresentação: azul-marinho escuro, com cores vivas para contraste */
+:root[data-theme="navy"] {
+  --bg: #071428; --surface: #0d2142; --band: #0a1b37; --ink: #eef4fc; --muted: #a9bdd6;
+  --line: #1d3a66; --line-strong: #5a7eaf; --cold: #4cc9f0; --hot: #ff6f4f; --copper: #e6a05f;
+  --ok: #4fd68c; --warn: #f7bd45; --glass: #112a52; --metal: #24426e; --fan-bg: #1b365f;
+  --rad-bg: #19325a; --rad-fin: #4a6a98; --flow: rgba(255, 255, 255, 0.75);
+  color-scheme: dark;
+}
+:root[data-theme="navy"] .deck { background: radial-gradient(ellipse at 50% 0%, #0f2a55 0%, var(--bg) 70%); }
+:root[data-theme="navy"] .slide-frame { border-color: #2a4d80; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45); }
 
 /* tema de projeção: fundo branco e cores escuras e saturadas, que não somem num projetor de sala */
 :root[data-theme="projector"] {

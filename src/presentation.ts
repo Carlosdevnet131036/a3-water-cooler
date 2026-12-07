@@ -423,16 +423,19 @@ export function initPresentation(api: Api): PresentationApi {
   timer.addEventListener("click", () => (started = index > 0 ? Date.now() : 0));
   timer.title = "Começa ao sair da capa. Clique para zerar.";
 
-  // tema de projeção: ligado por padrão no modo apresentação; T alterna (a escolha fica salva no navegador)
+  // tema do modo apresentação: azul-marinho por padrão; T alterna para o tema claro de projetor
+  // (a escolha fica salva no navegador). Ao sair, volta o tema que a página tinha.
   const root = document.documentElement;
   let themeBefore: string | null = null;
-  const readPref = () => { try { return localStorage.getItem("a3-projetor") !== "0"; } catch { return true; } };
+  const readPref = () => { try { return localStorage.getItem("a3-projetor-v2") === "1"; } catch { return false; } };
   function setProjector(on: boolean, save = false) {
-    if (on) root.dataset.theme = "projector";
-    else if (themeBefore) root.dataset.theme = themeBefore;
-    else delete root.dataset.theme;
+    root.dataset.theme = on ? "projector" : "navy";
     $("#deckTheme").setAttribute("aria-pressed", String(on));
-    if (save) try { localStorage.setItem("a3-projetor", on ? "1" : "0"); } catch { /* navegador sem armazenamento */ }
+    if (save) try { localStorage.setItem("a3-projetor-v2", on ? "1" : "0"); } catch { /* navegador sem armazenamento */ }
+  }
+  function restoreTheme() {
+    if (themeBefore) root.dataset.theme = themeBefore;
+    else delete root.dataset.theme;
   }
   $("#deckTheme").addEventListener("click", () => setProjector(root.dataset.theme !== "projector", true));
 
@@ -534,7 +537,7 @@ export function initPresentation(api: Api): PresentationApi {
     } else {
       api.scene3d.showcase(false);
       setZoom(false);
-      setProjector(false);
+      restoreTheme();
       returnAll();
       stage.innerHTML = "";
       if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
