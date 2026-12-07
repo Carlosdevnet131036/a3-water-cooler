@@ -512,11 +512,11 @@ export function initPresentation(api: Api): PresentationApi {
   document.addEventListener("keyup", (e) => { if (e.key === "z" || e.key === "Z") setZoom(false); });
   window.addEventListener("blur", () => setZoom(false));
 
-  // ---------- troca de modo pelo endereço (#apresentacao / #estudo / #carlos) ----------
+  // ---------- troca de modo pelo endereço (#apresentacao / #estudo / #aprender / #carlos) ----------
   function route() {
     const m = /^#apresentacao(?:\/(\d+))?$/.exec(location.hash);
     const present = !!m;
-    const mode = present ? "present" : /^#carlos(\/|$)/.test(location.hash) ? "carlos" : "study";
+    const mode = present ? "present" : /^#carlos(\/|$)/.test(location.hash) ? "carlos" : /^#aprender(\/|$)/.test(location.hash) ? "learn" : "study";
     document.querySelectorAll(".mode-tab").forEach((a) =>
       a.toggleAttribute("aria-current", (a as HTMLElement).dataset.mode === mode));
     if (m?.[1] && present === open) { go(Number(m[1]) - 1); return; } // endereço com outra tela

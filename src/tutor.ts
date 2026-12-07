@@ -1,22 +1,39 @@
-// Tutor local da área do Carlos: responde por palavras-chave, faz perguntas de banca,
-// corrige respostas numéricas e calcula Reynolds. Sem rede e sem IA: tudo é regra.
+// Tutor local do site: ensina o projeto inteiro em conversa, sem rede e sem IA.
+// Cada assunto tem camadas (simples, analogia, números, mais fundo, erro comum, curiosidade);
+// o tutor varia a forma de explicar, faz perguntas para o estudante pensar, dá pista antes
+// de mostrar a resposta, conduz uma aula guiada pela trilha e lembra o que já foi visto.
 // Puro (sem DOM), para poder ser testado em tests/run.mjs.
 
 import { FLUIDS, GEO, solve } from "./model";
-import { CARLOS_SLIDES, KEY_NUMBERS, speechTarget } from "./carlos-content";
-import type { CarlosScreen } from "./carlos-content";
+import { CHAPTERS, CONCEPTS, GLOSSARY, conceptById } from "./concepts";
+import type { Concept, Think } from "./concepts";
+import { QUESTIONS } from "./questions";
+import type { Question } from "./questions";
+import { SCRIPT } from "./roteiro";
+import { KEY_NUMBERS } from "./carlos-content";
+
+export { QUESTIONS };
+export type { Question };
 
 export interface Live {
   q: number; v: number; vChannel: number; re: number; regime: string;
   rho: number; mu: number; fluid: string; pump: number;
 }
-export interface Context { screen: CarlosScreen; live?: Live }
+export interface Context {
+  /** tela do modo apresentação aberta (área do Carlos) */
+  screen?: number;
+  /** "carlos" restringe o treino às telas 4 a 6 */
+  scope?: "carlos" | "all";
+  /** conceito aberto no modo Aprender */
+  lesson?: string;
+  live?: Live;
+}
 export interface Reply { text: string; chips?: string[] }
 
 // ---------- texto ----------
 export const normalize = (s: string) =>
-  s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^\p{L}\p{N}.,=\-^/ ]+/gu, " ").replace(/\s+/g, " ").trim();
+  s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/[^\p{L}\p{N}.,=\-^/²³ ]+/gu, " ").replace(/\s+/g, " ").trim();
 const words = (n: string) => n.split(/[\s.,=/^-]+/).filter(Boolean);
 const padded = (n: string) => ` ${words(n).join(" ")} `;
 /** a frase aparece com palavras inteiras (evita "e ai" dentro de "e ainda") */
@@ -58,153 +75,18 @@ export function parseNumbers(raw: string): number[] {
   return out.filter(Number.isFinite).map((x) => x * pow);
 }
 
-// ---------- base de conhecimento ----------
-interface Entry { keys: string[]; answer: string | ((c: Context) => string); chips?: string[]; screen?: CarlosScreen }
-
-const water = FLUIDS[0], glycol = FLUIDS[1];
-const ref = solve(1, water, "none");
-const refGlycol = solve(1, glycol, "none");
-const ref70 = solve(0.7, water, "none");
-const DH = (4 * 0.5e-3 * 2e-3) / (2 * (0.5e-3 + 2e-3));
-const reChannel = (h: { vChannel: number }, f = water) => (f.rho * h.vChannel * DH) / f.mu;
-
-const KB: Entry[] = [
-  {
-    screen: 4,
-    keys: ["massa especifica", "densidade", "rho", "ρ", "kg/m3", "994"],
-    answer: "**Massa específica (ρ)** é a massa por unidade de volume: ρ = m/V, em kg/m³.\nÁgua a 35 °C: **ρ ≈ 994 kg/m³** (a 4 °C seria 1.000; ela diminui um pouco quando esquenta).\nNo trabalho, ρ entra no Reynolds (ρVD/μ) e na pressão dinâmica ρV²/2 das perdas de carga.\n\n**Como falar:** \"quanto de massa cabe em um metro cúbico de água\".",
-    chips: ["O que é viscosidade?", "Me teste"],
-  },
-  {
-    screen: 4,
-    keys: ["viscosidade", "dinamica", "mu", "μ", "atrito interno", "pa s", "pascal segundo", "0,72"],
-    answer: "**Viscosidade dinâmica (μ)** mede o atrito interno entre camadas do fluido que deslizam umas sobre as outras (resistência ao cisalhamento). Unidade: Pa·s.\nÁgua a 35 °C: **μ ≈ 0,72 mPa·s = 0,72 × 10⁻³ Pa·s**.\nμ maior → Re menor e perda de carga maior → a bomba entrega menos vazão.",
-    chips: ["Por que μ cai com a temperatura?", "Viscosidade cinemática"],
-  },
-  {
-    screen: 4,
-    keys: ["temperatura", "esquenta", "quente", "aquece", "cai", "diminui", "grafico"],
-    answer: "Em **líquidos**, μ cai quando a temperatura sobe: com mais agitação térmica as moléculas vencem mais fácil as forças de coesão entre elas, e as camadas deslizam com menos resistência.\nÁgua: **1,00 mPa·s a 20 °C → 0,47 mPa·s a 60 °C** (Çengel e Cimbala, 2015).\nEm **gases** é o contrário: μ sobe com a temperatura, porque ali a viscosidade vem da troca de quantidade de movimento entre moléculas. Boa pergunta de banca!",
-    chips: ["E no circuito, μ muda muito?", "Me teste"],
-  },
-  {
-    screen: 4,
-    keys: ["circuito muda", "muda muito", "operacao", "2,4", "delta t"],
-    answer: "Pouco. Entre a entrada e a saída dos blocos a água varia só **cerca de 2,4 K** (250 W a 1,5 L/min), então μ quase não muda durante a operação.\nO efeito grande aparece ao **trocar o fluido**: com 30 % de propilenoglicol μ vai de 0,72 para 1,6 mPa·s (mais que o dobro).",
-    chips: ["E com glicol?"],
-  },
-  {
-    screen: 4,
-    keys: ["viscosidade cinematica", "cinematica", "nu", "ν", "m2/s", "stokes"],
-    answer: () => `**Viscosidade cinemática** é ν = μ/ρ, em m²/s. Para a água a 35 °C:\nν = 0,72 × 10⁻³ / 994 ≈ **${sci(water.mu / water.rho)} m²/s**.\nCom ela o Reynolds fica Re = VD/ν. Dinâmica (μ) = \"quanto o fluido resiste\"; cinemática (ν) = essa resistência dividida pela inércia (ρ).`,
-  },
-  {
-    keys: ["unidade", "poise", "centipoise", "cp", "mpa"],
-    answer: "Unidades de viscosidade dinâmica:\n• SI: **Pa·s** (= N·s/m² = kg/(m·s))\n• 1 mPa·s = 10⁻³ Pa·s = **1 cP** (centipoise)\n• 1 P (poise) = 0,1 Pa·s\nA água a 20 °C tem quase exatamente 1 mPa·s = 1 cP, um bom número de referência.",
-  },
-  {
-    keys: ["glicol", "propilenoglicol", "anticongelante", "troca o fluido", "outro fluido"],
-    answer: () => `Com **água + 30 % propilenoglicol** (ρ = 1.025 kg/m³, μ = 1,6 mPa·s), o modelo dá, com a bomba a 100 %:\n• vazão ${fmt(refGlycol.q)} L/min (água: ${fmt(ref.q)})\n• V = ${fmt(refGlycol.v, 3)} m/s\n• **Re ≈ ${fmt(refGlycol.re, 0)}** → ${refGlycol.regime} (água: ${fmt(ref.re, 0)})\nA viscosidade mais que dobra, o Re cai bastante e a perda sobe. Dá para mostrar isso ao vivo trocando o fluido na bancada (modo Estudo).`,
-  },
-  {
-    screen: 5,
-    keys: ["vazao", "q = v", "q=va", "v a", "litro", "l/min", "volumetrica"],
-    answer: () => `**Vazão volumétrica**: Q = V·A (m³/s).\n1,5 L/min ÷ 60.000 = **2,5 × 10⁻⁵ m³/s**.\nA = πD²/4 = π(0,010)²/4 = **${sci(Math.PI * GEO.D ** 2 / 4, 3)} m²**.\nV = Q/A = **${fmt(ref.v, 3)} m/s**.\nA vazão mássica é ṁ = ρQ = ${fmt(water.rho * ref.qSI, 4)} kg/s.`,
-    chips: ["Calcular Re com Q = 1 L/min", "Continuidade"],
-  },
-  {
-    screen: 5,
-    keys: ["continuidade", "conservacao", "massa", "v1 a1", "area menor", "acelera"],
-    answer: "**Continuidade** é a conservação da massa: em regime permanente, a massa que entra é a que sai.\nρV₁A₁ = ρV₂A₂ e, com ρ constante (incompressível), **V₁A₁ = V₂A₂**.\nOnde a área diminui, a velocidade aumenta. No circuito fechado a vazão é a mesma em todo ponto; nos microcanais a área total (4,0 × 10⁻⁵ m²) é cerca de metade da da mangueira, então a água corre quase **2×** mais rápido (0,318 → 0,625 m/s).",
-    chips: ["Microcanais", "Me teste"],
-  },
-  {
-    screen: 5,
-    keys: ["reynolds", "re", "inercia", "numero de reynolds", "adimensional"],
-    answer: (c) => `**Número de Reynolds**: Re = ρVD/μ (ou VD/ν). É adimensional e compara **forças de inércia** com **forças viscosas**.\nNa mangueira: Re = 994 × 0,318 × 0,010 / 0,72 × 10⁻³ ≈ **4.394** → turbulento.${c.live ? `\nAgora na bancada: Re ≈ ${fmt(c.live.re, 0)} (${c.live.regime}).` : ""}\nRe baixo: a viscosidade domina e as camadas andam organizadas. Re alto: a inércia domina e aparecem turbilhões.`,
-    chips: ["Limites dos regimes", "Calcular Re com V = 0,2"],
-  },
-  {
-    screen: 5,
-    keys: ["laminar", "turbulento", "transicao", "regime", "limite", "2300", "2.300", "4000", "4.000", "critico"],
-    answer: () => `Em tubos (Çengel e Cimbala):\n• **Laminar**: Re < 2.300\n• **Transição**: 2.300 a 4.000\n• **Turbulento**: Re > 4.000\nNa mangueira, Re ≈ 4.394: turbulento, mas **perto da transição**. Com a bomba a 70 % o Re cai para ≈ ${fmt(ref70.re, 0)} e entra na faixa de transição.`,
-    chips: ["Por que o perfil é achatado?"],
-  },
-  {
-    screen: 6,
-    keys: ["perfil", "parabolico", "parabola", "achatado", "velocidade maxima", "setas"],
-    answer: "**Perfil de velocidade** no diâmetro do tubo:\n• **Laminar**: parábola; o centro anda a **2× a velocidade média** e as camadas não se misturam.\n• **Turbulento**: achatado; os turbilhões trocam quantidade de movimento entre as camadas e uniformizam o miolo. O máximo fica em torno de 1,2× a média, com uma queda brusca perto da parede.\nNo 3D, o perfil acima da mangueira muda ao vivo com o Re.",
-    chips: ["Não escorregamento", "Me teste"],
-  },
-  {
-    screen: 6,
-    keys: ["nao escorregamento", "escorregamento", "parede", "aderencia", "no slip", "velocidade zero"],
-    answer: "**Condição de não escorregamento**: o fluido em contato com a parede tem a mesma velocidade da parede, ou seja, **zero** num tubo parado.\nÉ desse gradiente de velocidade junto à parede que nasce a tensão de cisalhamento (τ = μ·du/dy) e, portanto, a **perda de carga** por atrito. Gancho para a parte seguinte!",
-  },
-  {
-    screen: 6,
-    keys: ["microcanal", "microcanais", "bloco", "aletas", "canais", "0,6", "0,625"],
-    answer: () => `**Microcanais do bloco da CPU** (no modelo): 40 canais de 0,5 × 2 mm.\nÁrea total = 40 × 0,5 mm × 2 mm = **4,0 × 10⁻⁵ m²** → V = Q/A ≈ **${fmt(ref.vChannel, 3)} m/s** (continuidade).\nMas cada canal é estreito: Dₕ = 4A/P = **0,8 mm**, então Re ≈ ${fmt(reChannel(ref), 0)} → **laminar** dentro do canal.\nA área de contato grande é o que melhora a troca de calor, e também o que concentra a maior perda de carga.`,
-    chips: ["Diâmetro hidráulico"],
-  },
-  {
-    keys: ["diametro hidraulico", "dh", "hidraulico", "nao circular", "retangular"],
-    answer: "**Diâmetro hidráulico** serve para usar Reynolds em seções que não são circulares: Dₕ = 4A/P (área sobre perímetro molhado).\nCanal de 0,5 × 2 mm: Dₕ = 4 × 1,0 mm² / 5,0 mm = **0,8 mm**.\nNum tubo circular, Dₕ = D.",
-  },
-  {
-    keys: ["calor", "troca de calor", "por que turbulento", "melhor", "vantagem"],
-    answer: "Turbulência **mistura** o fluido: o calor sai da parede mais rápido, porque o coeficiente de convecção sobe. O preço é perda de carga maior (o fator de atrito cresce).\nNo bloco, o ganho vem principalmente da **área de contato** dos microcanais, mesmo em regime laminar.",
-  },
-  {
-    keys: ["incompressivel", "compressivel", "densidade constante"],
-    answer: "Líquidos como a água são tratados como **incompressíveis**: ρ praticamente não muda com a pressão (as pressões do circuito são de poucos kPa). Por isso a continuidade fica V₁A₁ = V₂A₂.",
-  },
-  {
-    keys: ["perda", "perda de carga", "fator de atrito", "darcy", "proxima parte", "alexandre", "daniela"],
-    answer: "A ligação com a próxima parte: Re define o **fator de atrito** f (no turbulento, f ≈ 0,0388 no exemplo) e a perda distribuída é Δp = f (L/D) ρV²/2.\nOu seja: **ρ, μ, V e Re**, que você apresenta, são as entradas do cálculo das perdas de carga.\nAtenção: confira com o grupo quem apresenta as perdas (o roteiro diz Alexandre; o site mostra Daniela nas telas 7–9).",
-  },
-  {
-    keys: ["fonte", "referencia", "cengel", "cimbala", "bibliografia", "livro"],
-    answer: "Os dados de viscosidade do gráfico vêm de **ÇENGEL, Y. A.; CIMBALA, J. M. Mecânica dos fluidos: fundamentos e aplicações. 3. ed. AMGH, 2015**, da tabela de propriedades da água no apêndice. Os limites 2.300 e 4.000 também são os do Çengel.",
-  },
-];
-
-// ---------- perguntas de banca ----------
-interface QBase { q: string; why: string; screen: CarlosScreen; hint?: string }
-interface QNum extends QBase { kind: "num"; answer: number; tol: number; unit: string }
-interface QText extends QBase { kind: "text"; groups: string[][]; need: number; model: string }
-export type Question = QNum | QText;
-
-export const QUESTIONS: Question[] = [
-  { screen: 4, kind: "num", q: "Qual a massa específica da água a 35 °C, em kg/m³?", answer: 994, tol: 0.005, unit: "kg/m³", why: "ρ ≈ 994 kg/m³ (diminui um pouco quando a água esquenta)." },
-  { screen: 4, kind: "num", q: "Qual a viscosidade dinâmica da água a 35 °C, em mPa·s?", answer: 0.72, tol: 0.04, unit: "mPa·s", why: "μ ≈ 0,72 mPa·s = 0,72 × 10⁻³ Pa·s." },
-  { screen: 4, kind: "text", q: "Por que a viscosidade da água cai quando a temperatura sobe?", groups: [["coes", "intermolecular", "atracao", "ligac", "forca"], ["agita", "energia", "movimento", "vibra", "temperatura", "calor"]], need: 1, model: "Mais agitação térmica enfraquece as forças de coesão entre as moléculas; as camadas deslizam com menos resistência.", why: "Em líquidos μ vem da coesão; em gases é o contrário (μ sobe com T)." },
-  { screen: 4, kind: "num", q: "Calcule a viscosidade cinemática ν = μ/ρ da água a 35 °C, em m²/s.", answer: 0.72e-3 / 994, tol: 0.03, unit: "m²/s", why: "ν = 0,72 × 10⁻³ / 994 ≈ 7,24 × 10⁻⁷ m²/s." },
-  { screen: 4, kind: "text", q: "Trocando água por água + glicol, o que acontece com o Reynolds? Por quê?", groups: [["cai", "diminui", "menor", "reduz", "baixa"], ["visc", "μ", "mu"]], need: 1, model: "Cai: a viscosidade mais que dobra (0,72 → 1,6 mPa·s) e a vazão também diminui.", why: "Re = ρVD/μ: μ maior e V menor puxam o Re para baixo." },
-  { screen: 5, kind: "num", q: "Converta 1,5 L/min para m³/s.", answer: 2.5e-5, tol: 0.02, unit: "m³/s", why: "1,5 L/min ÷ 1.000 ÷ 60 = 2,5 × 10⁻⁵ m³/s." },
-  { screen: 5, kind: "num", q: "Qual a área interna da mangueira de D = 10 mm, em m²?", answer: Math.PI * 0.01 ** 2 / 4, tol: 0.02, unit: "m²", why: "A = πD²/4 = π × 0,010² / 4 ≈ 7,854 × 10⁻⁵ m²." },
-  { screen: 5, kind: "num", q: "Com Q = 2,5 × 10⁻⁵ m³/s, qual a velocidade média na mangueira, em m/s?", answer: ref.v, tol: 0.03, unit: "m/s", why: "V = Q/A = 2,5 × 10⁻⁵ / 7,854 × 10⁻⁵ ≈ 0,318 m/s." },
-  { screen: 5, kind: "num", q: "Calcule o Reynolds na mangueira (ρ = 994, V = 0,318 m/s, D = 0,010 m, μ = 0,72 × 10⁻³ Pa·s).", answer: ref.re, tol: 0.02, unit: "", why: "Re = 994 × 0,318 × 0,010 / 0,72 × 10⁻³ ≈ 4.394." },
-  { screen: 5, kind: "text", q: "O número de Reynolds compara quais forças?", groups: [["inerc"], ["visc"]], need: 2, model: "Forças de inércia com forças viscosas.", why: "Re alto: inércia domina (turbilhões). Re baixo: viscosidade domina (camadas organizadas)." },
-  { screen: 5, kind: "text", q: "Com Re ≈ 4.394, o escoamento é laminar, de transição ou turbulento?", groups: [["turbul"]], need: 1, model: "Turbulento (Re > 4.000), mas perto da transição.", why: "Laminar < 2.300 < transição < 4.000 < turbulento." },
-  { screen: 5, kind: "text", q: "O que diz a equação da continuidade, e o que acontece quando a área diminui?", groups: [["massa", "vazao", "conserv"], ["aument", "maior", "acelera", "sobe"]], need: 2, model: "Conservação da massa: ρV₁A₁ = ρV₂A₂. Se a área diminui, a velocidade aumenta.", why: "No circuito fechado a mesma massa passa em todo ponto." },
-  { screen: 5, kind: "num", q: "Abaixo de qual Reynolds o escoamento em tubo é laminar?", answer: 2300, tol: 0.01, unit: "", why: "Re < 2.300: laminar (Çengel e Cimbala)." },
-  { screen: 6, kind: "text", q: "Por que o perfil de velocidade turbulento é mais achatado que o laminar?", groups: [["mistur", "turbilh", "vortic", "flutua", "agita", "troca"]], need: 1, model: "Os turbilhões misturam as camadas e trocam quantidade de movimento, uniformizando a velocidade no miolo do tubo.", why: "Laminar: parábola (máx. = 2× a média). Turbulento: achatado (máx. ≈ 1,2× a média)." },
-  { screen: 6, kind: "text", q: "O que é a condição de não escorregamento?", groups: [["parede", "superficie", "contato"], ["zero", "parad", "nula", "mesma velocidade"]], need: 2, model: "O fluido em contato com a parede tem a velocidade da parede: zero num tubo parado.", why: "Esse gradiente junto à parede gera o cisalhamento e a perda por atrito." },
-  { screen: 6, kind: "num", q: "Área total dos microcanais 4,0 × 10⁻⁵ m² e Q = 2,5 × 10⁻⁵ m³/s: qual a velocidade nos microcanais, em m/s?", answer: 0.625, tol: 0.03, unit: "m/s", why: "V = Q/A = 2,5 × 10⁻⁵ / 4,0 × 10⁻⁵ = 0,625 m/s." },
-  { screen: 6, kind: "text", q: "Dentro de um microcanal (Dₕ = 0,8 mm, V ≈ 0,625 m/s), qual o regime?", groups: [["laminar"]], need: 1, model: `Laminar: Re ≈ ${fmt(reChannel(ref), 0)}.`, why: "O canal é tão estreito que, mesmo com V maior, o Re fica bem abaixo de 2.300." },
-];
-
-export function checkAnswer(q: Question, raw: string): "ok" | "partial" | "wrong" {
-  if (q.kind === "num") {
+/** Corrige uma resposta: número com tolerância, ou texto por grupos de palavras. */
+export function checkAnswer(q: Question | Think, raw: string): "ok" | "partial" | "wrong" {
+  if ("kind" in q && q.kind === "num") {
     let candidates = parseNumbers(raw);
-    // aceita a mesma resposta em outra unidade comum (mPa·s × Pa·s)
-    if (q.unit === "mPa·s") candidates = candidates.flatMap((x) => [x, x * 1000]);
+    if (q.unit === "mPa·s") candidates = candidates.flatMap((x) => [x, x * 1000]); // aceita Pa·s
+    if (q.unit === "%") candidates = candidates.flatMap((x) => [x, x * 100]); // aceita 0,77
     return candidates.some((x) => Math.abs(x - q.answer) <= Math.abs(q.answer) * q.tol) ? "ok" : "wrong";
   }
+  const t = q as { groups: string[][]; need: number };
   const n = normalize(raw);
-  const hits = q.groups.filter((g) => g.some((k) => n.includes(normalize(k)))).length;
-  return hits >= q.need ? "ok" : hits > 0 ? "partial" : "wrong";
+  const hits = t.groups.filter((g) => g.some((k) => n.includes(normalize(k)))).length;
+  return hits >= t.need ? "ok" : hits > 0 ? "partial" : "wrong";
 }
 
 // ---------- cálculo de Reynolds com os valores da mensagem ----------
@@ -229,14 +111,13 @@ export function parseVars(raw: string): Vars {
       else out.Q = x;
     } else if (key === "v") out.V = x;
     else if (key === "ρ" || key === "rho") out.rho = x;
-    else {
-      if (unit === "pa") out.mu = x;
-      else out.mu = unit === "mpa" || x > 0.05 ? x / 1000 : x;
-    }
+    else out.mu = unit === "pa" ? x : unit === "mpa" || x > 0.05 ? x / 1000 : x;
   }
   return out;
 }
 
+const water = FLUIDS[0];
+const ref = solve(1, water, "none");
 function reynoldsReply(v: Vars): string {
   const rho = v.rho ?? water.rho, mu = v.mu ?? water.mu, D = v.D ?? GEO.D;
   const A = (Math.PI * D ** 2) / 4;
@@ -259,152 +140,450 @@ function reynoldsReply(v: Vars): string {
   return `**Cálculo de Reynolds**\n${lines.length ? lines.join("\n") + "\n" : ""}${used.join(" · ")}\nRe = ρVD/μ = ${fmt(rho, 0)} × ${fmt(V, 3)} × ${fmt(D, 4)} / ${sci(mu)}\n**Re ≈ ${fmt(Re, 0)} → ${regime}**`;
 }
 
-// ---------- dicas de apresentação ----------
+// ---------- frases que variam ----------
+const P = {
+  open: ["Vamos lá!", "Boa pergunta.", "Pensa comigo:", "Bora entender isso.", "Esse é dos importantes.", "Deixa eu te mostrar.", "Ótimo assunto.", "Olha que legal:"],
+  again: ["Vou explicar de outro jeito.", "Olha por outro ângulo:", "Tentando de novo, com outra cara:", "Outra forma de ver a mesma coisa:"],
+  example: ["Com os números do nosso water cooler:", "Colocando números:", "No nosso projeto fica assim:", "Vamos para a conta:"],
+  deep: ["Indo um pouco mais fundo:", "Agora a versão de banca:", "Para quem quer o detalhe:", "A parte técnica:"],
+  mistake: ["Cuidado com esta pegadinha:", "Um erro que aparece muito:", "Atenção, banca adora isso:"],
+  curious: ["Curiosidade:", "Sabia dessa?", "Um detalhe legal:"],
+  think: ["🤔 Antes de eu continuar, pensa nisso:", "🤔 Me diz uma coisa:", "🤔 Rapidinho, uma pergunta para você:", "🤔 Teste de intuição:"],
+  praise: ["Mandou bem!", "Isso mesmo!", "Exato!", "Perfeito.", "Certíssimo!", "É isso aí!"],
+  partial: ["Tá no caminho!", "Quase lá, falta um pedaço.", "Metade certa!"],
+  retry: ["Ainda não. Tenta de novo com uma pista:", "Hmm, não é bem isso. Uma dica:", "Quase! Pensa nisso e tenta outra vez:"],
+  reveal: ["Sem problema, essa confunde muita gente.", "Tudo bem, vamos ver juntos.", "Normal errar essa, é para isso que serve o treino."],
+  bridge: ["Isso puxa outro assunto:", "Agora dá para entender o próximo passo:", "Com isso na cabeça, o próximo é:"],
+  unknown: ["Não achei isso na minha base.", "Essa eu não sei responder direito.", "Hmm, não reconheci o assunto."],
+};
+
+// ---------- números e dicas ----------
+const KEY_ALL: [string, string][] = [
+  ["Calor da CPU", "250 W"],
+  ["ρ e μ da água (35 °C)", "994 kg/m³ · 0,72 mPa·s"],
+  ["Vazão (bomba 100 %)", "1,5 L/min = 2,5 × 10⁻⁵ m³/s"],
+  ["Mangueira", "D = 10 mm · L = 1,2 m · V ≈ 0,318 m/s"],
+  ["Reynolds", "≈ 4.394 (turbulento, perto da transição)"],
+  ["Perdas", "234,5 + 251,8 + 1.600 ≈ 2.086 Pa"],
+  ["Componentes", "≈ 77 % da perda"],
+  ["Bomba", "H ≈ 0,214 m · Pₕ ≈ 0,052 W"],
+  ["Aquecimento da água", "ṁ ≈ 0,0249 kg/s · ΔT ≈ 2,4 K"],
+  ["Bomba a 70 %", "≈ 1,05 L/min · Re ≈ 3.100 · ≈ 0,018 W · ΔT ≈ 3,4 K"],
+  ["Sensores", "S1 vazão · S2/S3 NTC 10 kΩ · S4 2 pulsos/volta"],
+  ["PWM", "25 kHz · duty = fração em nível alto"],
+  ["Diagnóstico", "Q < 0,5 L/min ou RPM = 0 → alerta, PWM 100 %, carga 35 %"],
+];
 const TIPS = [
-  "Fale para a turma, não para o slide: olhe a tela só para apontar o gráfico ou a escala.",
+  "Fale para a turma, não para o slide: olhe a tela só para apontar.",
   "Diga primeiro a ideia e depois o número: \"a água fica mais fina quando esquenta: de 1,00 para 0,47 mPa·s\".",
   "Nas fórmulas, diga o que cada letra é na primeira vez: \"rô, a massa específica; mi, a viscosidade\".",
-  "Aponte o marcador na escala de Reynolds quando disser \"turbulento\": a tela confirma o que você fala.",
-  "Na tela 6, gire o corte 3D devagar e espere a turma ver o perfil antes de explicar.",
-  "Se travar, volte para a frase-resumo: \"ρ e μ definem o Reynolds, e o Reynolds define o regime\".",
-  "Ensaie a passagem de bastão: é o momento que mais \"quebra\" uma apresentação em grupo.",
+  "Use os componentes vivos: aponte o marcador de Reynolds, clique nos botões de cenário, gire o 3D devagar.",
+  "Se travar, volte para a frase-resumo da sua tela e siga dali.",
+  "Ensaiem a passagem de bastão: é o momento que mais \"quebra\" uma apresentação em grupo.",
+  "Na banca, se não souber, diga o que sabe e onde o modelo tem limite: \"o dado é hipotético, mas a tendência é…\".",
+  "Treine em voz alta com o cronômetro: falar sempre leva mais tempo do que ler.",
 ];
 
-// ---------- o tutor ----------
-const HELP = "Sou o tutor da sua parte (telas 4 a 6). Posso:\n• **explicar** um conceito: \"o que é Reynolds?\", \"por que μ cai com a temperatura?\"\n• **te testar** com perguntas de banca: \"me teste\" (ou \"me teste da tela 5\")\n• **calcular** Re: \"calcule Re com Q = 1 L/min\", \"Re com V = 0,2 e D = 8 mm\"\n• ler a **bancada ao vivo**: \"qual o Re agora?\"\n• mostrar sua **fala**, o **resumo** da tela, os **números** e **dicas**\n• guardar **anotações**: \"/nota texto\" e \"/notas\"";
-const START_CHIPS = ["Me teste", "Resumo desta tela", "Minha fala", "Números-chave"];
+const SCREENS_CARLOS = [4, 5, 6];
+const LAYERS = ["base", "example", "deep", "mistake", "curious"] as const;
+type Layer = (typeof LAYERS)[number] | "alt";
+
+type Pending =
+  | { type: "quiz"; q: Question; tries: number; guided: boolean }
+  | { type: "think"; c: Concept; t: Think; tries: number; guided: boolean };
+
+const HELP = "Eu sou o tutor do water cooler e ensino o projeto inteiro. Dá para:\n• **aprender do zero**: \"me ensine do começo\" (aula guiada, eu explico e te pergunto)\n• **perguntar qualquer coisa**: \"o que é Reynolds?\", \"por que a água e não o ar?\"\n• pedir **outro jeito**, **com números**, **mais fundo**, **erro comum** sobre o mesmo assunto\n• **treinar**: \"me teste\", \"me teste de bomba\", \"me teste da tela 13\", \"revisar o que errei\"\n• **calcular**: \"Re com Q = 1 L/min\", \"converta 2 L/min\"\n• ver a **bancada ao vivo**, a **fala da tela N**, os **números-chave**, **dicas** e os **assuntos**\n• guardar **anotações**: \"/nota texto\" e \"/notas\"";
 
 export class Tutor {
-  private pending: Question | null = null;
-  private asked = new Set<number>();
+  private pending: Pending | null = null;
+  private current: Concept | null = null;
+  private layerIdx = new Map<string, number>();
+  private shownLayers = new Map<string, Set<string>>();
+  private seen = new Set<string>();
+  private thought = new Set<string>();
+  private asked = new Set<Question>();
+  private missed: string[] = [];
+  private last = new Map<string, number>();
+  private guided: { active: boolean; idx: number; stage: "explained" | "asked" | "done" } = { active: false, idx: 0, stage: "done" };
   private tip = 0;
   score = { ok: 0, total: 0 };
 
+  constructor(private rng: () => number = Math.random) {}
+
+  /** escolhe uma frase sem repetir a última do mesmo grupo */
+  private pick(key: keyof typeof P): string {
+    const arr = P[key];
+    let i = Math.floor(this.rng() * arr.length);
+    if (arr.length > 1 && i === this.last.get(key)) i = (i + 1) % arr.length;
+    this.last.set(key, i);
+    return arr[i];
+  }
+
+  get waiting() { return this.pending !== null; }
+  get studied() { return [...this.seen]; }
+
   greet(c: Context): Reply {
-    return { text: `Oi, Carlos! Estamos na **tela ${c.screen}: ${slideOf(c).title}**.\nPergunte qualquer coisa da sua parte ou peça \"me teste\" para treinar como na banca.`, chips: START_CHIPS };
+    if (c.scope === "carlos" && c.screen) {
+      const s = SCRIPT[c.screen - 1];
+      return { text: `Oi, Carlos! Estamos na **tela ${c.screen}: ${s.title}**.\nPosso te ensinar os conceitos dessa parte, te testar como a banca ou explicar de outros jeitos. Por onde começamos?`, chips: ["Me ensine esta tela", "Me teste", "Minha fala", "Números-chave"] };
+    }
+    if (c.lesson) {
+      const k = conceptById(c.lesson);
+      if (k) return { text: `Oi! Vi que você está estudando **${k.title}**. Quer que eu explique de outro jeito, mostre com números ou te faça umas perguntas sobre isso?`, chips: ["Me ensine isso", "Com números", "Me teste disso", "Ajuda"] };
+    }
+    return { text: "Oi! Eu sou o tutor do water cooler. Posso te ensinar o assunto do zero, em passos curtos, ou responder o que você quiser.\nPor onde a gente começa?", chips: ["Me ensine do começo", "O que é Reynolds?", "Por que água e não ar?", "Me teste"] };
   }
 
   reply(raw: string, c: Context): Reply {
     const n = normalize(raw);
     const w = words(n);
     const has = (...k: string[]) => k.some((x) => (x.includes(" ") ? hasPhrase(n, x) : w.some((t) => t === x || (x.endsWith("*") && t.startsWith(x.slice(0, -1))))));
+    if (!n) return { text: "Escreva uma pergunta ou toque numa sugestão.", chips: ["Me ensine do começo", "Me teste", "Ajuda"] };
 
-    if (!n) return { text: "Escreva uma pergunta ou toque numa sugestão.", chips: START_CHIPS };
-
-    // pergunta de banca em andamento: a mensagem é a resposta (salvo comandos)
+    // ----- resposta a uma pergunta em aberto -----
     if (this.pending) {
-      if (has("parar", "sair", "chega", "cancelar")) { this.pending = null; return { text: `Treino encerrado. Placar: **${this.score.ok} de ${this.score.total}**.`, chips: START_CHIPS }; }
-      if (has("pular", "proxima", "outra")) { const p = this.pending; this.pending = null; return this.ask(c, `Pulei. A resposta era: ${answerText(p)}\n\n`); }
-      if (has("dica")) return { text: `Dica: ${hint(this.pending)}`, chips: ["Pular", "Parar"] };
-      if (has("resposta", "nao sei", "desisto")) { const p = this.pending; this.pending = null; this.score.total++; return { text: `Resposta: ${answerText(p)}\n${p.why}`, chips: ["Próxima pergunta", "Parar"] }; }
+      if (has("parar", "sair", "chega", "cancelar", "parar aula")) return this.stop();
+      if (has("pular", "outra", "proxima pergunta")) {
+        const ans = this.answerOf(this.pending);
+        const g = this.pending.guided; this.pending = null;
+        if (g) return this.guidedNext(c, `Pulei. A resposta era: ${ans}\n\n`);
+        return this.quiz(c, undefined, `Pulei. A resposta era: ${ans}\n\n`);
+      }
+      // pedido novo no meio de uma pergunta: deixa a pergunta de lado sem contar como erro
+      if (has("o que e", "o que sao", "como funciona", "me teste", "me ensine", "me ensina", "com numeros", "outro jeito", "mais fundo", "assuntos", "fala da tela", "numeros chave", "por que", "qual a diferenca")) {
+        const g = this.pending.guided;
+        this.pending = null;
+        if (g) this.guided.stage = "explained";
+        return this.reply(raw, c);
+      }
+      if (has("dica", "pista", "ajuda")) return { text: `💡 ${this.hintOf(this.pending)}`, chips: ["Mostrar resposta", "Pular"] };
+      if (has("nao sei", "resposta", "mostrar resposta", "desisto", "nao faco ideia", "nao entendi", "explica", "explique")) return this.reveal(c, has("nao entendi", "explica", "explique"));
       return this.grade(raw);
     }
 
-    if (has("ajuda", "help", "comandos", "o que voce faz", "o que voce sabe")) return { text: HELP, chips: START_CHIPS };
-    if (has("oi", "ola", "bom dia", "boa tarde", "boa noite", "e ai")) return this.greet(c);
-    if (has("obrigado", "valeu", "obrigada", "brigado")) return { text: "Tamo junto! Quer mais uma rodada de perguntas?", chips: ["Me teste", "Dicas de apresentação"] };
+    // ----- conversa -----
+    if (has("ajuda", "help", "comandos", "o que voce faz", "o que voce sabe", "como funciona voce")) return { text: HELP, chips: ["Me ensine do começo", "Assuntos", "Me teste"] };
+    if (has("oi", "ola", "bom dia", "boa tarde", "boa noite", "e ai", "opa", "salve")) return this.greet(c);
+    if (has("obrigado", "valeu", "obrigada", "brigado", "vlw")) return { text: this.pickOf(["Tamo junto! Quer seguir para o próximo assunto?", "De nada! Bora mais uma rodada?", "Imagina! Quer revisar alguma coisa?"]), chips: ["Próximo assunto", "Me teste", "Revisar o que errei"] };
+    if (has("assuntos", "temas", "topicos", "o que posso aprender", "menu", "trilha", "conteudo", "conteudos", "sumario")) return this.topics();
+    if (has("progresso", "o que ja estudei", "o que eu ja vi", "placar", "pontuacao", "acertos")) return this.progress();
 
-    // treino
-    if (has("me teste", "teste", "quiz", "pergunta", "perguntas", "treinar", "treino", "banca", "proxima pergunta", "sabatina")) {
-      const m = /tela\s*([456])/.exec(n);
-      return this.ask(c, "", m ? (Number(m[1]) as CarlosScreen) : undefined);
+    // ----- aula guiada -----
+    if (has("parar aula", "sair da aula", "encerrar aula", "parar", "chega por hoje")) return this.stop();
+    if (!has("voltar") && has("me ensine", "me ensina", "aula", "do zero", "do comeco", "desde o comeco", "comecar", "começar", "aprender", "quero aprender", "ensina", "ensine")) {
+      const target = this.match(n, w, c);
+      const screen = /tela\s*(\d{1,2})/.exec(n);
+      let start: Concept | undefined = target ?? undefined;
+      if (!start && has("esta tela", "essa tela") && c.screen) start = CONCEPTS.find((k) => k.screens.includes(c.screen!));
+      if (!start && screen) start = CONCEPTS.find((k) => k.screens.includes(+screen[1]));
+      if (!start && has("isso", "disso", "esse assunto") && (this.current || c.lesson)) start = this.current ?? conceptById(c.lesson!);
+      if (!start && !has("do zero", "do comeco", "desde o comeco") && c.lesson) start = conceptById(c.lesson);
+      if (!start && c.scope === "carlos") start = CONCEPTS.find((k) => k.screens.some((s) => SCREENS_CARLOS.includes(s)));
+      return this.startGuided(start ?? CONCEPTS[0], c);
     }
-    if (has("placar", "pontuacao", "acertos")) return { text: `Placar: **${this.score.ok} de ${this.score.total}** nesta sessão.`, chips: ["Me teste"] };
-
-    // bancada ao vivo
-    if (c.live && has("agora", "ao vivo", "bancada", "atual", "simulador")) {
-      const l = c.live;
-      return { text: `**Bancada agora** (${l.fluid}, bomba ${fmt(l.pump, 0)} %):\n• Q = ${fmt(l.q)} L/min\n• V = ${fmt(l.v, 3)} m/s na mangueira · ${fmt(l.vChannel, 3)} m/s nos microcanais\n• ρ = ${fmt(l.rho, 0)} kg/m³ · μ = ${fmt(l.mu * 1000, 2)} mPa·s\n• **Re ≈ ${fmt(l.re, 0)} → ${l.regime}**`, chips: ["Calcular Re com Q = 1 L/min"] };
+    if (this.guided.active && !has("nao", "confuso", "outro jeito") && has("voltar a aula", "voltar", "continuar", "continua", "continue", "seguir", "segue", "proximo", "entendi", "sim", "ok", "beleza", "claro", "pode", "bora", "vamos", "entendido", "manda")) {
+      if (this.guided.stage === "explained") return this.guidedAsk(c);
+      return this.guidedNext(c, "");
     }
 
-    // conversão de vazão
+    // ----- treino -----
+    if (has("revisar o que errei", "o que errei", "meus erros", "revisar erros", "revisar")) return this.review(c);
+    if (has("me teste", "teste", "testa", "quiz", "treinar", "treino", "sabatina", "me pergunte", "pergunte", "me faca uma pergunta", "faz uma pergunta", "proxima pergunta", "perguntas de banca", "como a banca")) {
+      const screen = /tela\s*(\d{1,2})/.exec(n);
+      const here = this.current ?? (c.lesson ? conceptById(c.lesson) : undefined);
+      if (has("disso", "isso", "desse", "deste", "sobre isso") && here) return this.quiz(c, [here.id]);
+      if (screen) return this.quiz(c, CONCEPTS.filter((k) => k.screens.includes(+screen[1])).map((k) => k.id));
+      const quizWords = new Set(["me", "teste", "testa", "quiz", "pergunta", "perguntas", "treinar", "treino", "banca", "de", "da", "do", "sobre", "pergunte"]);
+      const topic = this.match(w.filter((x) => !quizWords.has(x)).join(" "), w.filter((x) => !quizWords.has(x)), c, false);
+      if (topic) return this.quiz(c, CONCEPTS.filter((k) => k.chapter === topic.chapter).map((k) => k.id), "", topic.id);
+      return this.quiz(c);
+    }
+
+    // ----- contas -----
     if (has("convert*", "converta", "converter", "transformar", "transforme") && /l\/?min|litro/.test(n)) {
       const q = parseNumbers(raw)[0];
       if (q !== undefined) return { text: `${fmt(q)} L/min = ${fmt(q)} / 1.000 / 60 = **${sci(q / 60000)} m³/s**` };
     }
-
-    // cálculo de Reynolds
     const vars = parseVars(raw);
     const nVars = Object.keys(vars).length;
-    if (nVars && (has("reynolds", "re", "calcul*", "calcule", "e se", "se") || nVars >= 2)) return { text: reynoldsReply(vars), chips: ["Limites dos regimes", "Me teste"] };
-
-    // material da tela
-    if (has("fala", "roteiro", "texto", "o que eu falo", "o que falar", "script")) {
-      const s = slideOf(c);
-      return { text: `**Sua fala na tela ${s.screen}** (≈ ${speechTarget(s.speech)} s):\n${s.speech}\n\nVeja a aba **Revisão** para os pontos a ajustar.`, chips: ["Resumo desta tela", "Me teste"] };
-    }
-    if (has("resumo", "resuma", "slide", "esta tela", "essa tela", "tela atual", "explica a tela", "explique a tela")) {
-      const s = slideOf(c);
-      return { text: `**Tela ${s.screen}: ${s.title}**\n${s.summary.map((x) => "• " + x).join("\n")}`, chips: ["Me teste", "Minha fala"] };
-    }
-    if (has("numeros", "numero chave", "numeros chave", "valores", "decorar", "cola")) {
-      return { text: `**Números para saber de cor**\n${KEY_NUMBERS.map(([k, v]) => `• ${k}: ${v}`).join("\n")}`, chips: ["Me teste"] };
-    }
-    if (has("dica", "dicas", "nervoso", "nervosa", "ansioso", "postura", "como falar", "como apresentar", "tempo")) {
-      const t = TIPS[this.tip++ % TIPS.length];
-      return { text: `💡 ${t}`, chips: ["Outra dica", "Me teste"] };
+    if (nVars && (has("reynolds", "re", "calcul*", "calcule", "e se", "se") || nVars >= 2)) {
+      this.current = conceptById("reynolds")!;
+      return { text: reynoldsReply(vars), chips: ["O que é Reynolds?", "Me teste disso"] };
     }
 
-    // base de conhecimento
-    let best: Entry | null = null, bestScore = 0;
-    for (const e of KB) {
-      let s = 0;
-      for (const k of e.keys) {
-        const nk = normalize(k);
-        const phrase = words(nk).length > 1;
-        if (phrase ? hasPhrase(n, nk) : w.includes(nk)) s += phrase ? 3 : 2;
-        else if (nk.length >= 5 && w.some((t) => t.startsWith(nk.slice(0, 5)))) s += 1;
+    // ----- camadas sobre o assunto atual (ou sobre o assunto citado na frase) -----
+    const cur = this.match(n, w, c, false) ?? this.current ?? (c.lesson ? conceptById(c.lesson) ?? null : null);
+    if (cur) {
+      if (has("outro jeito", "nao entendi", "explica melhor", "explique melhor", "simplifica", "mais simples", "de novo", "repete", "como assim", "nao ficou claro", "confuso")) return this.explain(cur, c, "alt");
+      if (has("com numeros", "exemplo", "exemplos", "na pratica", "no projeto", "conta", "calculo")) return this.explain(cur, c, "example");
+      if (has("mais fundo", "aprofunda", "detalhe", "detalhes", "tecnico", "formula", "formal", "versao de banca")) return this.explain(cur, c, "deep");
+      if (has("erro comum", "pegadinha", "cuidado", "armadilha")) return this.explain(cur, c, "mistake");
+      if (has("curiosidade", "curioso", "algo legal")) return this.explain(cur, c, "curious");
+      if (has("onde vejo", "onde ver", "no site", "mostrar no site")) return { text: `Para ver **${cur.title}** funcionando:\n${cur.see.map((s) => `• ${s.label}`).join("\n")}`, chips: ["Me teste disso", "Próximo assunto"] };
+    }
+    if (has("proximo assunto", "proximo tema", "seguir", "proximo")) {
+      const next = cur ? CONCEPTS[CONCEPTS.indexOf(cur) + 1] : CONCEPTS[0];
+      return next ? this.explain(next, c, "base", `${this.pick("bridge")}\n`) : { text: "Você chegou ao fim da trilha! 🎉 Quer um treino geral?", chips: ["Me teste", "Revisar o que errei"] };
+    }
+
+    // ----- bancada ao vivo -----
+    if (c.live && has("agora", "ao vivo", "bancada", "atual", "simulador")) {
+      const l = c.live;
+      return { text: `**Bancada agora** (${l.fluid}, bomba ${fmt(l.pump, 0)} %):\n• Q = ${fmt(l.q)} L/min\n• V = ${fmt(l.v, 3)} m/s na mangueira · ${fmt(l.vChannel, 3)} m/s nos microcanais\n• ρ = ${fmt(l.rho, 0)} kg/m³ · μ = ${fmt(l.mu * 1000, 2)} mPa·s\n• **Re ≈ ${fmt(l.re, 0)} → ${l.regime}**`, chips: ["Calcular Re com Q = 1 L/min", "O que é Reynolds?"] };
+    }
+
+    // ----- roteiro, telas, números, dicas -----
+    const telaN = /tela\s*(\d{1,2})/.exec(n);
+    if (has("fala", "roteiro", "o que eu falo", "o que falar", "script", "narracao")) {
+      const sn = telaN ? +telaN[1] : c.screen;
+      const s = sn ? SCRIPT[sn - 1] : undefined;
+      if (!s) return { text: "De qual tela? Diga, por exemplo, \"fala da tela 7\". São 15 telas.", chips: ["Fala da tela 1", "Fala da tela 7", "Fala da tela 13"] };
+      return { text: `**Fala da tela ${s.screen}: ${s.title}** (roteiro narrado do grupo)\n${s.text}`, chips: [`Me ensine a tela ${s.screen}`, `Me teste da tela ${s.screen}`] };
+    }
+    if (telaN || has("resumo", "resuma", "esta tela", "essa tela", "tela atual")) {
+      const sn = telaN ? +telaN[1] : c.screen;
+      if (sn && sn >= 1 && sn <= 15) {
+        const ks = CONCEPTS.filter((k) => k.screens.includes(sn));
+        return { text: `**Tela ${sn}: ${SCRIPT[sn - 1].title}**\n${ks.length ? ks.map((k) => `• **${k.title}**: ${k.oneLiner}`).join("\n") : "Tela de abertura ou encerramento."}`, chips: [`Me ensine a tela ${sn}`, `Me teste da tela ${sn}`, `Fala da tela ${sn}`] };
       }
-      if (s && e.screen === c.screen) s += 0.5; // desempate pela tela aberta
-      if (s > bestScore) { bestScore = s; best = e; }
     }
-    if (best && bestScore >= 2) {
-      const text = typeof best.answer === "function" ? best.answer(c) : best.answer;
-      return { text, chips: best.chips ?? ["Me teste"] };
+    if (has("numeros chave", "numeros", "valores", "decorar", "cola")) {
+      const list = c.scope === "carlos" ? KEY_NUMBERS : KEY_ALL;
+      return { text: `**Números para saber de cor**\n${list.map(([k, v]) => `• ${k}: ${v}`).join("\n")}`, chips: ["Me teste", "Me ensine do começo"] };
+    }
+    if (has("dica", "dicas", "nervoso", "nervosa", "ansioso", "ansiosa", "postura", "como falar", "como apresentar", "apresentacao")) {
+      return { text: `💡 ${TIPS[this.tip++ % TIPS.length]}`, chips: ["Outra dica", "Me teste"] };
+    }
+
+    // ----- assunto -----
+    const k = this.match(n, w, c);
+    if (k) {
+      const again = this.seen.has(k.id) && this.current === k;
+      return this.explain(k, c, again ? "alt" : "base");
+    }
+    const term = GLOSSARY.find((t) => [t.term.replace(/\s*\(.*\)$/, ""), ...(t.aliases ?? [])].some((a) => hasPhrase(n, a)));
+    if (term) {
+      const kc = term.concept ? conceptById(term.concept) : undefined;
+      if (kc) this.current = kc;
+      return { text: `📖 **${term.term}**: ${term.def}${kc ? `\n\nIsso faz parte de **${kc.title}**. Quer que eu explique o assunto todo?` : ""}`, chips: kc ? ["Me ensine isso", "Com números", "Me teste disso"] : ["Assuntos", "Me teste"] };
     }
     return {
-      text: "Não achei isso na minha base. Sou um tutor local (sem IA) e conheço a sua parte: ρ, μ, vazão, continuidade, Reynolds, regimes, perfis de velocidade, não escorregamento e microcanais.\nTente reformular ou escolha uma sugestão.",
-      chips: ["O que é Reynolds?", "Por que μ cai com a temperatura?", "Me teste", "Ajuda"],
+      text: `${this.pick("unknown")} Sou um tutor local (sem IA): conheço o projeto do water cooler, do calor no chip até as falhas.\nTente com outras palavras, ou escolha um assunto.`,
+      chips: ["Assuntos", "Me ensine do começo", "O que é perda de carga?", "Ajuda"],
     };
   }
 
-  private ask(c: Context, prefix: string, only?: CarlosScreen): Reply {
-    const pool = QUESTIONS.map((q, i) => [q, i] as const).filter(([q]) => !only || q.screen === only);
-    let fresh = pool.filter(([, i]) => !this.asked.has(i));
-    if (!fresh.length) { pool.forEach(([, i]) => this.asked.delete(i)); fresh = pool; }
-    // prioriza a tela aberta quando não foi pedida uma tela específica
-    const here = fresh.filter(([q]) => q.screen === c.screen);
-    const from = !only && here.length && Math.random() < 0.6 ? here : fresh;
-    const [q, i] = from[Math.floor(Math.random() * from.length)];
-    this.asked.add(i);
-    this.pending = q;
-    return { text: `${prefix}❓ **Tela ${q.screen}** · ${q.q}${q.kind === "num" && q.unit ? `\n(responda com o número${q.unit ? `, em ${q.unit}` : ""})` : ""}`, chips: ["Dica", "Mostrar resposta", "Pular", "Parar"] };
+  // ---------- reconhecer o assunto ----------
+  private match(n: string, w: string[], c: Context, bonus = true): Concept | null {
+    let best: Concept | null = null, bestScore = 0;
+    for (const k of CONCEPTS) {
+      let s = 0;
+      for (const key of k.keys) {
+        const nk = normalize(key);
+        const phrase = words(nk).length > 1;
+        if (phrase ? hasPhrase(n, nk) : w.includes(nk)) s += phrase ? 3 : 2;
+        else if (!phrase && nk.length >= 5 && w.some((t) => t.length >= 5 && t.startsWith(nk.slice(0, 5)))) s += 1;
+      }
+      if (s && bonus) {
+        if (c.lesson === k.id) s += 0.7;
+        if (c.screen && k.screens.includes(c.screen)) s += 0.5;
+        if (this.current === k) s += 0.3;
+      }
+      if (s > bestScore) { bestScore = s; best = k; }
+    }
+    return bestScore >= 2 ? best : null;
+  }
+
+  // ---------- explicar em camadas ----------
+  private explain(k: Concept, c: Context, layer: Layer, prefix = ""): Reply {
+    const first = !this.seen.has(k.id);
+    this.seen.add(k.id);
+    this.current = k;
+    let text = "";
+    let chips = ["Outro jeito", "Com números", "Mais fundo", "Me teste disso"];
+    if (layer !== "alt") {
+      const shown = this.shownLayers.get(k.id) ?? new Set<string>();
+      shown.add(layer);
+      this.shownLayers.set(k.id, shown);
+    }
+    if (layer === "base") {
+      text = `${prefix}${prefix ? "" : `${first ? this.pick("open") : this.pick("again")}\n`}**${k.title}**: ${k.oneLiner}\n\n${k.simple}\n\n💭 ${/^pense\b/i.test(k.analogy) ? "" : "**Pense assim:** "}${k.analogy}`;
+    } else if (layer === "alt") {
+      // escolhe uma camada que ainda não apareceu para este assunto
+      const shown = this.shownLayers.get(k.id) ?? new Set<string>();
+      const order = (["example", "mistake", "deep", "curious"] as Layer[]).filter((l) => (l !== "mistake" || k.mistake) && (l !== "curious" || k.curious));
+      const n = this.layerIdx.get(k.id) ?? 0;
+      this.layerIdx.set(k.id, n + 1);
+      const pickLayer = order.find((l) => !shown.has(l)) ?? order[n % order.length];
+      return this.explain(k, c, pickLayer); // cada camada já abre com uma frase própria e variada
+    } else if (layer === "example") {
+      text = `${prefix}${this.pick("example")}\n${k.example}`;
+      chips = ["Mais fundo", "Outro jeito", "Me teste disso", "Próximo assunto"];
+    } else if (layer === "deep") {
+      text = `${prefix}${this.pick("deep")}\n${k.deep}`;
+      chips = ["Com números", k.mistake ? "Erro comum" : "Outro jeito", "Me teste disso", "Próximo assunto"];
+    } else if (layer === "mistake") {
+      text = `${prefix}⚠️ ${this.pick("mistake")}\n${k.mistake ?? k.deep}`;
+      chips = ["Me teste disso", "Mais fundo", "Próximo assunto"];
+    } else if (layer === "curious") {
+      text = `${prefix}✨ ${this.pick("curious")}\n${k.curious ?? k.example}`;
+      chips = ["Me teste disso", "Próximo assunto"];
+    }
+    // às vezes, depois da primeira explicação, uma pergunta para pensar
+    if (layer === "base" && k.think && !this.thought.has(k.id) && !this.guided.active && this.rng() < 0.55) {
+      this.thought.add(k.id);
+      this.pending = { type: "think", c: k, t: k.think, tries: 0, guided: false };
+      return { text: `${text}\n\n${this.pick("think")}\n**${k.think.q}**`, chips: ["Não sei", "Dica", "Pular"] };
+    }
+    if (this.guided.active) {
+      if (CONCEPTS[this.guided.idx] === k) {
+        this.guided.stage = "explained";
+        if (layer === "base") return { text: `${text}\n\nFicou claro? Quando quiser, eu te faço uma pergunta para conferir.`, chips: ["Entendi, continua", "Outro jeito", "Com números", "Parar aula"] };
+        return { text, chips: ["Entendi, continua", ...chips.filter((x) => x !== "Me teste disso").slice(0, 2), "Parar aula"] };
+      }
+      // pergunta paralela durante a aula: responde e oferece a volta
+      return { text: `${text}\n\n(Estamos na aula de **${CONCEPTS[this.guided.idx].title}**: quando quiser, é só voltar.)`, chips: ["Voltar à aula", ...chips.slice(0, 3)] };
+    }
+    return { text, chips };
+  }
+
+  // ---------- aula guiada ----------
+  private startGuided(k: Concept, c: Context): Reply {
+    this.guided = { active: true, idx: CONCEPTS.indexOf(k), stage: "explained" };
+    const chapter = CHAPTERS[k.chapter - 1];
+    const intro = `📚 **Aula guiada**, começando por **${k.title}** (capítulo ${k.chapter}: ${chapter}).\nEu explico, você me diz se entendeu, eu pergunto e a gente segue. Diga **parar aula** quando quiser.\n\n`;
+    return this.explain(k, c, "base", intro);
+  }
+  private guidedAsk(c: Context): Reply {
+    const k = CONCEPTS[this.guided.idx];
+    this.guided.stage = "asked";
+    if (k.think && !this.thought.has(k.id)) {
+      this.thought.add(k.id);
+      this.pending = { type: "think", c: k, t: k.think, tries: 0, guided: true };
+      return { text: `${this.pick("think")}\n**${k.think.q}**`, chips: ["Dica", "Não sei"] };
+    }
+    const qs = QUESTIONS.filter((q) => q.concept === k.id);
+    const fresh = qs.filter((q) => !this.asked.has(q));
+    const q = (fresh.length ? fresh : qs)[Math.floor(this.rng() * (fresh.length || qs.length))];
+    if (!q) return this.guidedNext(c, "");
+    this.asked.add(q);
+    this.pending = { type: "quiz", q, tries: 0, guided: true };
+    return { text: `❓ ${q.q}${unitHint(q)}`, chips: ["Dica", "Não sei"] };
+  }
+  private guidedNext(c: Context, prefix: string): Reply {
+    const next = CONCEPTS[this.guided.idx + 1];
+    if (!next) {
+      this.guided.active = false;
+      return { text: `${prefix}🎉 Você terminou a trilha inteira! Placar da aula: **${this.score.ok} de ${this.score.total}**.\nQuer revisar o que errou ou fazer um treino geral?`, chips: ["Revisar o que errei", "Me teste"] };
+    }
+    this.guided.idx++;
+    const chapterChange = next.chapter !== CONCEPTS[this.guided.idx - 1].chapter;
+    const head = chapterChange ? `📘 **Capítulo ${next.chapter}: ${CHAPTERS[next.chapter - 1]}**\n` : "";
+    return this.explain(next, c, "base", `${prefix}${head}${this.pick("bridge")}\n`);
+  }
+  private stop(): Reply {
+    const was = this.guided.active || this.pending;
+    this.pending = null;
+    this.guided.active = false;
+    return { text: was ? `Combinado, paramos aqui. Placar: **${this.score.ok} de ${this.score.total}**. Quando quiser, é só pedir para continuar.` : "Tudo bem! Estou por aqui.", chips: ["Me ensine do começo", "Me teste", "Revisar o que errei"] };
+  }
+
+  // ---------- treino ----------
+  private quiz(c: Context, only?: string[], prefix = "", focus?: string): Reply {
+    let pool = QUESTIONS.filter((q) => !only || only.includes(q.concept));
+    if (!only && c.scope === "carlos") pool = pool.filter((q) => conceptById(q.concept)!.screens.some((s) => SCREENS_CARLOS.includes(s)));
+    if (!pool.length) pool = QUESTIONS;
+    let fresh = pool.filter((q) => !this.asked.has(q));
+    if (!fresh.length) { pool.forEach((q) => this.asked.delete(q)); fresh = pool; }
+    // prefere o assunto em foco, o da lição aberta ou o que foi errado
+    const prefer = focus ?? c.lesson ?? this.current?.id;
+    const here = fresh.filter((q) => q.concept === prefer || this.missed.includes(q.concept));
+    const from = here.length && this.rng() < 0.6 ? here : fresh;
+    const q = from[Math.floor(this.rng() * from.length)];
+    this.asked.add(q);
+    this.pending = { type: "quiz", q, tries: 0, guided: false };
+    const k = conceptById(q.concept)!;
+    return { text: `${prefix}❓ **${k.title}** · ${q.q}${unitHint(q)}`, chips: ["Dica", "Mostrar resposta", "Pular", "Parar"] };
   }
 
   private grade(raw: string): Reply {
-    const q = this.pending!;
-    const r = checkAnswer(q, raw);
+    const p = this.pending!;
+    const r = p.type === "quiz" ? checkAnswer(p.q, raw) : checkAnswer(p.t, raw);
+    const k = p.type === "quiz" ? conceptById(p.q.concept)! : p.c;
+    if (r !== "ok" && p.tries === 0) {
+      p.tries++;
+      return { text: `${r === "partial" ? this.pick("partial") : this.pick("retry")}\n💡 ${this.hintOf(p)}`, chips: ["Mostrar resposta", "Pular"] };
+    }
     this.pending = null;
-    this.score.total++;
-    if (r === "ok") this.score.ok++;
-    const head = r === "ok" ? "✅ **Certo!**" : r === "partial" ? "🟡 **Quase.**" : "❌ **Ainda não.**";
-    const body = r === "ok" ? q.why : `Resposta: ${answerText(q)}\n${q.why}`;
-    return { text: `${head} ${body}\nPlacar: ${this.score.ok}/${this.score.total}`, chips: ["Próxima pergunta", "Parar"] };
+    if (p.type === "quiz") {
+      this.score.total++;
+      if (r === "ok") { this.score.ok++; this.missed = this.missed.filter((m) => m !== k.id); }
+      else if (!this.missed.includes(k.id)) this.missed.push(k.id);
+    }
+    const why = p.type === "quiz" ? p.q.why : "";
+    const body = r === "ok"
+      ? `✅ ${this.pick("praise")} ${p.type === "quiz" ? why : p.t.model}`
+      : `${r === "partial" ? "🟡" : "❌"} ${this.pick("reveal")}\nResposta: ${this.answerOf(p)}${why ? `\n${why}` : ""}`;
+    const score = p.type === "quiz" ? `\nPlacar: ${this.score.ok}/${this.score.total}` : "";
+    if (p.guided) return this.guidedNextPrompt(`${body}${score}`);
+    if (p.type === "think") return { text: `${body}\n\nQuer ir além nesse assunto?`, chips: ["Com números", "Mais fundo", "Me teste disso", "Próximo assunto"] };
+    return { text: `${body}${score}`, chips: r === "ok" ? ["Próxima pergunta", "Parar"] : ["Me ensine isso", "Próxima pergunta", "Parar"] };
+  }
+  private guidedNextPrompt(body: string): Reply {
+    this.guided.stage = "done";
+    const next = CONCEPTS[this.guided.idx + 1];
+    return { text: `${body}\n\n${next ? `Próximo assunto: **${next.title}**. Bora?` : "Esse era o último assunto da trilha!"}`, chips: next ? ["Continuar", "Outro jeito", "Parar aula"] : ["Continuar"] };
+  }
+  private reveal(c: Context, explain: boolean): Reply {
+    const p = this.pending!;
+    this.pending = null;
+    const k = p.type === "quiz" ? conceptById(p.q.concept)! : p.c;
+    if (p.type === "quiz") {
+      this.score.total++;
+      if (!this.missed.includes(k.id)) this.missed.push(k.id);
+    }
+    const base = `${this.pick("reveal")}\nResposta: ${this.answerOf(p)}${p.type === "quiz" ? `\n${p.q.why}` : ""}`;
+    if (explain) { const e = this.explain(k, c, "alt"); return { text: `${base}\n\n${e.text}`, chips: e.chips }; }
+    if (p.guided) return this.guidedNextPrompt(base);
+    return { text: base, chips: ["Me ensine isso", "Próxima pergunta", "Parar"] };
+  }
+  private review(c: Context): Reply {
+    if (!this.missed.length) return { text: "Você ainda não errou nada nesta conversa! 👏 Quer um treino para achar os pontos fracos?", chips: ["Me teste", "Me ensine do começo"] };
+    const id = this.missed[0];
+    const k = conceptById(id)!;
+    return this.explain(k, c, this.seen.has(id) ? "alt" : "base", `Vamos revisar **${k.title}**, que ficou pendente. `);
   }
 
-  /** true se há uma pergunta esperando resposta */
-  get waiting() { return this.pending !== null; }
+  // ---------- listas ----------
+  private topics(): Reply {
+    const text = CHAPTERS.map((ch, i) => `**${i + 1}. ${ch}**\n${CONCEPTS.filter((k) => k.chapter === i + 1).map((k) => `${this.seen.has(k.id) ? "✔" : "•"} ${k.title}`).join("\n")}`).join("\n\n");
+    return { text: `${text}\n\nPeça \"me ensine\" + o assunto, ou \"me ensine do começo\".`, chips: ["Me ensine do começo", "Me teste"] };
+  }
+  private progress(): Reply {
+    const pct = Math.round((this.seen.size / CONCEPTS.length) * 100);
+    const missed = this.missed.map((id) => conceptById(id)!.title);
+    return { text: `📈 Nesta conversa você viu **${this.seen.size} de ${CONCEPTS.length}** assuntos (${pct} %).\nPlacar do treino: **${this.score.ok} de ${this.score.total}**.${missed.length ? `\nPara revisar: ${missed.join(", ")}.` : ""}`, chips: missed.length ? ["Revisar o que errei", "Me teste"] : ["Me teste", "Assuntos"] };
+  }
+
+  // ---------- ajudas ----------
+  private pickOf(arr: string[]) { return arr[Math.floor(this.rng() * arr.length)]; }
+  private answerOf(p: Pending) {
+    if (p.type === "think") return p.t.model;
+    const q = p.q;
+    if (q.kind === "text") return q.model;
+    const v = Math.abs(q.answer) < 0.01 ? sci(q.answer) : q.answer >= 1000 ? fmt(q.answer, 0) : fmt(q.answer, q.answer < 1 ? 3 : q.answer < 10 ? 2 : 1);
+    return `**${v}${q.unit ? " " + q.unit : ""}**`;
+  }
+  private hintOf(p: Pending) {
+    if (p.type === "think") return `pense em: ${p.c.oneLiner}`;
+    const q = p.q;
+    if (q.hint) return q.hint;
+    if (q.kind === "text") return `lembre: ${conceptById(q.concept)!.oneLiner}`;
+    const e = Math.floor(Math.log10(Math.abs(q.answer)));
+    return `o resultado tem ordem de grandeza de ${sci(10 ** e, 0)}${q.unit ? " " + q.unit : ""}. Lembre: ${conceptById(q.concept)!.oneLiner}`;
+  }
 }
 
-const slideOf = (c: Context) => CARLOS_SLIDES.find((s) => s.screen === c.screen)!;
-function answerText(q: Question) {
-  if (q.kind === "text") return q.model;
-  const v = Math.abs(q.answer) < 0.01 ? sci(q.answer) : q.answer >= 1000 ? fmt(q.answer, 0) : fmt(q.answer, q.answer < 1 ? 3 : 2);
-  return `**${v}${q.unit ? " " + q.unit : ""}**`;
-}
-function hint(q: Question) {
-  if (q.hint) return q.hint;
-  if (q.kind === "text") return `pense em: ${q.groups.map((g) => g[0] + "…").join(" + ")}`;
-  const e = Math.floor(Math.log10(Math.abs(q.answer)));
-  return `o resultado tem ordem de grandeza de ${sci(10 ** e, 0)}${q.unit ? " " + q.unit : ""}.`;
+function unitHint(q: Question) {
+  return q.kind === "num" && q.unit ? `\n(responda com o número, em ${q.unit})` : q.kind === "num" ? "\n(responda com o número)" : "";
 }

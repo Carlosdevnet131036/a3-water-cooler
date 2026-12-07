@@ -10,6 +10,8 @@ import { initScene3d } from "./scene3d";
 import { initPresentation } from "./presentation";
 import type { Scenario } from "./presentation";
 import { initCarlos } from "./carlos";
+import { initChat } from "./chat";
+import { initLearn } from "./learn";
 
 // ---------- utilidades ----------
 const $ = <T extends Element = HTMLElement>(sel: string) => document.querySelector(sel) as T;
@@ -496,11 +498,13 @@ const scene3d = initScene3d($("#scene3d"), () => ({
   radW: hyd.qSI * input.fluid.rho * input.fluid.cp * Math.max(0, sim.tHot - sim.tCold),
 }));
 const presentation = initPresentation({ applyScenario, scene3d });
-initCarlos({
-  presentation,
+initCarlos({ presentation });
+// tutor para o grupo todo (Estudo, Aprender e área do Carlos) e a trilha do modo Aprender
+const chat = initChat({
   getLive: () => ({ q: hyd.q, v: hyd.v, vChannel: hyd.vChannel, re: hyd.re, regime: hyd.regime,
     rho: input.fluid.rho, mu: input.fluid.mu, fluid: input.fluid.name, pump: sim.pumpEff }),
 });
+initLearn({ chat });
 
 // referência rápida no console para conferir com o relatório
 (window as unknown as { a3: unknown }).a3 = { GEO, solve, FLUIDS };

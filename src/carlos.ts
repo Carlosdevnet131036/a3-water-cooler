@@ -1,33 +1,19 @@
 // Área do Carlos (#carlos, #carlos/4 a #carlos/6): as três telas dele com os componentes vivos,
 // roteiro de fala com leitura e cronômetro de ensaio, revisão, números-chave, anotações
-// e um chat flutuante com o tutor local (tutor.ts).
+// O chat do tutor é o global (chat.ts): aqui ele recebe o contexto "tela N do Carlos".
 
 import { CARLOS_SCREENS, CARLOS_SLIDES, CARLOS_STORAGE, CHECKLIST, KEY_NUMBERS, REVIEW_POINTS, speechTarget } from "./carlos-content";
 import type { CarlosScreen } from "./carlos-content";
 import { SLIDES } from "./presentation";
 import type { PresentationApi } from "./presentation";
-import { Tutor } from "./tutor";
-import type { Live } from "./tutor";
+import { addNote as storeNote, esc, load, loadNotes, noteLabel, NOTES_EVENT, save, saveNotes } from "./chat";
 
-interface Deps { presentation: PresentationApi; getLive: () => Live }
-interface Note { screen: CarlosScreen; text: string; at: number }
-interface ChatMsg { from: "me" | "bot"; text: string }
+interface Deps { presentation: PresentationApi }
 
-// ---------- armazenamento (o navegador pode bloquear) ----------
-function load<T>(key: string, fallback: T): T {
-  try { const v = localStorage.getItem(key); return v ? (JSON.parse(v) as T) : fallback; } catch { return fallback; }
-}
-function save(key: string, value: unknown) {
-  try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* sem armazenamento */ }
-}
-
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-/** texto do tutor → HTML seguro: **negrito** e quebras de linha */
-const rich = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/\n/g, "<br>");
 const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
 const sentences = (t: string) => t.split(/(?<=[.!?])\s+/);
 
-export function initCarlos({ presentation, getLive }: Deps) {
+export function initCarlos({ presentation }: Deps) {
   const root = document.querySelector<HTMLElement>("#carlos")!;
   let screen: CarlosScreen = 4;
   let open = false;
@@ -92,15 +78,7 @@ export function initCarlos({ presentation, getLive }: Deps) {
       </div>
     </aside>
   </div>
-  <button type="button" class="chat-fab" id="cFab" aria-expanded="false" aria-controls="cChat"><span aria-hidden="true">💬</span> Tutor</button>
-  <section class="chat" id="cChat" role="dialog" aria-label="Tutor da sua parte" hidden>
-    <header><div><b>Tutor · Conceitos de fluidos</b><small>local, sem IA · responde pela sua parte</small></div>
-      <button type="button" id="cChatClear" title="Limpar conversa">Limpar</button>
-      <button type="button" id="cChatClose" aria-label="Fechar chat">×</button></header>
-    <div class="chat-log" id="cLog" aria-live="polite"></div>
-    <div class="chat-chips" id="cChips"></div>
-    <form class="chat-form" id="cForm"><input id="cInput" autocomplete="off" placeholder="Pergunte ou responda…" aria-label="Mensagem para o tutor"><button type="submit">Enviar</button></form>
-  </section>`;
+  `;
 
   const $ = <T extends HTMLElement = HTMLElement>(sel: string) => root.querySelector(sel) as T;
   const stage = $("#cStage");
@@ -225,28 +203,24 @@ export function initCarlos({ presentation, getLive }: Deps) {
   });
   paintCheck();
 
-  // ---------- anotações ----------
-  let notes = load<Note[]>(CARLOS_STORAGE.notes, []);
-  function addNote(text: string) {
-    notes.push({ screen, text: text.trim(), at: Date.now() });
-    save(CARLOS_STORAGE.notes, notes);
-    paintNotes();
-  }
+  // ---------- anotações (compartilhadas com o chat e o modo Aprender) ----------
+  let notes = loadNotes();
+  function addNote(text: string) { storeNote({ screen, text }); }
   function paintNotes() {
+    notes = loadNotes();
     const fmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    const sorted = notes.map((n, i) => [n, i] as const).sort((a, b) => a[0].screen - b[0].screen || b[0].at - a[0].at);
+    const sorted = notes.map((n, i) => [n, i] as const).sort((a, b) => (a[0].screen ?? 99) - (b[0].screen ?? 99) || b[0].at - a[0].at);
     $("#cNotes").innerHTML = sorted.length
-      ? sorted.map(([n, i]) => `<li><span class="pill">Tela ${n.screen}</span><p>${esc(n.text)}</p><small>${fmt.format(n.at)}</small><button type="button" data-del="${i}" aria-label="Apagar anotação">Apagar</button></li>`).join("")
+      ? sorted.map(([n, i]) => `<li><span class="pill">${esc(noteLabel(n))}</span><p>${esc(n.text)}</p><small>${fmt.format(n.at)}</small><button type="button" data-del="${i}" aria-label="Apagar anotação">Apagar</button></li>`).join("")
       : `<li class="empty">Nenhuma anotação ainda.</li>`;
     $("#cNoteCount").textContent = notes.length ? String(notes.length) : "";
   }
   $("#cNotes").addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-del]");
     if (!b) return;
-    notes = notes.filter((_, i) => i !== +b.dataset.del!);
-    save(CARLOS_STORAGE.notes, notes);
-    paintNotes();
+    saveNotes(notes.filter((_, i) => i !== +b.dataset.del!));
   });
+  window.addEventListener(NOTES_EVENT, paintNotes);
   const noteText = $<HTMLTextAreaElement>("#cNoteText");
   $("#cNoteForm").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -257,84 +231,9 @@ export function initCarlos({ presentation, getLive }: Deps) {
   noteText.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $<HTMLFormElement>("#cNoteForm").requestSubmit(); });
   paintNotes();
 
-  // ---------- chat flutuante ----------
-  const tutor = new Tutor();
-  const score = load<{ ok: number; total: number }>(CARLOS_STORAGE.score, { ok: 0, total: 0 });
-  let chatLog = load<ChatMsg[]>(CARLOS_STORAGE.chat, []);
-  const log = $("#cLog"), chips = $("#cChips"), input = $<HTMLInputElement>("#cInput");
-  const chat = $("#cChat"), fab = $("#cFab");
-  const ctx = () => ({ screen, live: getLive() });
-
-  function bubble(m: ChatMsg) {
-    const d = document.createElement("div");
-    d.className = `msg ${m.from}`;
-    d.innerHTML = rich(m.text);
-    log.appendChild(d);
-  }
-  function setChips(list: string[] = []) {
-    chips.innerHTML = list.map((c) => `<button type="button">${esc(c)}</button>`).join("");
-  }
-  function push(m: ChatMsg) {
-    chatLog.push(m);
-    chatLog = chatLog.slice(-80);
-    save(CARLOS_STORAGE.chat, chatLog);
-    bubble(m);
-    log.scrollTop = log.scrollHeight;
-  }
-  function send(text: string) {
-    text = text.trim();
-    if (!text) return;
-    push({ from: "me", text });
-    let reply: { text: string; chips?: string[] };
-    const cmd = /^\/(\w+)\s*([\s\S]*)$/.exec(text);
-    if (cmd && cmd[1] === "nota") {
-      if (cmd[2].trim()) { addNote(cmd[2]); reply = { text: `📝 Anotação salva na tela ${screen}. Veja na aba **Anotações**.`, chips: ["/notas"] }; }
-      else reply = { text: "Escreva o texto depois do comando: /nota falar mais devagar no Reynolds" };
-    } else if (cmd && cmd[1] === "notas") {
-      reply = { text: notes.length ? `**Suas anotações**\n${notes.map((n) => `• Tela ${n.screen}: ${n.text}`).join("\n")}` : "Nenhuma anotação ainda. Use /nota texto." };
-    } else if (cmd && cmd[1] === "placar") {
-      reply = { text: `Placar de todas as sessões: **${score.ok} de ${score.total}**.` };
-    } else {
-      const before = tutor.score.total, beforeOk = tutor.score.ok;
-      reply = tutor.reply(text, ctx());
-      if (tutor.score.total > before) {
-        score.total += tutor.score.total - before; score.ok += tutor.score.ok - beforeOk;
-        save(CARLOS_STORAGE.score, score);
-      }
-    }
-    setTimeout(() => { push({ from: "bot", text: reply.text }); setChips(reply.chips); }, 220);
-  }
-  $("#cForm").addEventListener("submit", (e) => { e.preventDefault(); send(input.value); input.value = ""; });
-  chips.addEventListener("click", (e) => {
-    const b = (e.target as HTMLElement).closest("button");
-    if (b) send(b.textContent ?? "");
-  });
-  function setChat(show: boolean) {
-    chat.hidden = !show;
-    fab.setAttribute("aria-expanded", String(show));
-    fab.classList.toggle("on", show);
-    if (show) {
-      if (!log.childElementCount) {
-        chatLog.forEach(bubble);
-        if (!chatLog.length) { const g = tutor.greet(ctx()); push({ from: "bot", text: g.text }); setChips(g.chips); }
-        else setChips(["Me teste", "Resumo desta tela", "Ajuda"]);
-      }
-      log.scrollTop = log.scrollHeight;
-      input.focus();
-    }
-  }
-  fab.addEventListener("click", () => setChat(chat.hidden));
-  $("#cChatClose").addEventListener("click", () => { setChat(false); fab.focus(); });
-  $("#cChatClear").addEventListener("click", () => {
-    chatLog = []; save(CARLOS_STORAGE.chat, chatLog); log.innerHTML = "";
-    const g = tutor.greet(ctx()); push({ from: "bot", text: g.text }); setChips(g.chips);
-    input.focus();
-  });
-
   // ---------- teclado ----------
   document.addEventListener("keydown", (e) => {
     if (!open || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === "Escape" && !chat.hidden) { setChat(false); fab.focus(); return; }
     const t = e.target as Element | null;
     if (t?.closest?.("input, textarea, select, .chat")) return;
     if (e.key === "ArrowRight") { e.preventDefault(); goScreen(screen + 1); }

@@ -720,7 +720,11 @@ body.mode-carlos main, body.mode-carlos .topbar { visibility: hidden; }
 .c-notes li button { grid-row: 1; grid-column: 3; font-size: 0.72rem; padding: 2px 8px; }
 .c-notes li.empty { display: block; color: var(--muted); border-style: dashed; }
 
-/* chat flutuante */
+/* chat flutuante do tutor: global; cor da área onde está (azul no Estudo/Aprender, verde no Carlos) */
+.chat, .chat-fab { --me: var(--cold); }
+body.mode-carlos .chat, body.mode-carlos .chat-fab { --me: var(--ok); }
+body.mode-present .chat, body.mode-present .chat-fab { display: none; }
+.msg.bot b { color: color-mix(in srgb, var(--me) 70%, var(--ink)); }
 .chat-fab {
   position: fixed; right: max(18px, env(safe-area-inset-right, 0px)); bottom: max(18px, env(safe-area-inset-bottom, 0px)); z-index: 45;
   padding: 12px 18px; font-weight: 600; font-size: 0.95rem; background: var(--me); border-color: var(--me); color: var(--surface);
@@ -739,7 +743,7 @@ body.mode-carlos main, body.mode-carlos .topbar { visibility: hidden; }
 .chat header div { flex: 1; display: grid; line-height: 1.2; }
 .chat header small { font-size: 0.72rem; color: var(--muted); }
 .chat header button { padding: 2px 10px; font-size: 0.78rem; }
-#cChatClose { font-size: 1.1rem; line-height: 1; padding: 2px 10px 4px; }
+.chat-x { font-size: 1.1rem; line-height: 1; padding: 2px 10px 4px; }
 .chat-log { overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .msg { max-width: 88%; padding: 8px 12px; border-radius: 14px; font-size: 0.9rem; line-height: 1.45; overflow-wrap: anywhere; }
 .msg.bot { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
@@ -764,4 +768,101 @@ body.mode-carlos main, body.mode-carlos .topbar { visibility: hidden; }
   .carlos-brand small, #cDeck { display: none; }
   .carlos-tabs { margin-left: 0; }
   .chat { right: 8px; left: 8px; width: auto; bottom: 74px; height: min(70vh, 560px); }
+}
+
+/* ---------- modo Aprender (#aprender) ---------- */
+body.mode-learn { overflow: hidden; }
+body.mode-learn main, body.mode-learn .topbar { visibility: hidden; }
+.learn {
+  --me: var(--cold);
+  position: fixed; inset: 0; z-index: 40; display: grid; grid-template-rows: auto minmax(0, 1fr);
+  background: var(--bg); color: var(--ink);
+  padding: env(safe-area-inset-top, 0px) max(12px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(12px, env(safe-area-inset-left, 0px));
+}
+.learn[hidden] { display: none; }
+.learn-top { display: flex; align-items: center; gap: 10px; padding-block: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.learn-top .button { min-height: 34px; font-size: 0.82rem; }
+.learn-brand { display: flex; align-items: center; gap: 10px; font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; line-height: 1.1; color: inherit; text-decoration: none; }
+.learn-brand i { font-style: normal; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--me); color: var(--surface); }
+.learn-brand small { display: block; font-family: var(--font-mono); font-weight: 400; font-size: 0.7rem; color: var(--muted); letter-spacing: 0.04em; }
+.learn-meter { display: flex; align-items: center; gap: 8px; margin-left: 12px; font-family: var(--font-mono); font-size: 0.75rem; color: var(--muted); }
+.learn-meter .c-progress { width: 140px; }
+.learn-meter .c-progress i { background: var(--me); }
+
+.learn-body { display: grid; grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 18px; min-height: 0; }
+.learn-nav { overflow: auto; padding: 14px 4px 40px 0; display: grid; gap: 10px; align-content: start; border-right: 1px solid var(--line); }
+.learn-home { font-weight: 600; font-size: 0.9rem; padding: 6px 10px; border-radius: 8px; color: var(--ink); text-decoration: none; }
+.learn-home.on, .learn-home:hover { background: var(--glass); }
+.learn-chapter h3 { display: flex; align-items: center; gap: 8px; margin: 4px 0; font-size: 0.78rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 0.06em; color: var(--me); font-weight: 500; }
+.learn-chapter h3 span { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--me); font-size: 0.7rem; }
+.learn-chapter h3 small { margin-left: auto; color: var(--muted); }
+.learn-chapter ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
+.learn-chapter a { display: flex; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 8px; font-size: 0.88rem; color: var(--ink); text-decoration: none; }
+.learn-chapter a i { font-style: normal; width: 16px; height: 16px; flex: none; border-radius: 50%; border: 1.5px solid var(--line-strong); display: grid; place-items: center; font-size: 0.65rem; }
+.learn-chapter a.ok i { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.learn-chapter a:hover { background: var(--glass); }
+.learn-chapter a[aria-current="page"] { background: color-mix(in srgb, var(--me) 14%, var(--surface)); font-weight: 600; }
+
+.learn-main { overflow: auto; padding: 22px 8px 110px; outline: none; }
+.learn-main > * { max-width: 760px; margin-inline: auto; }
+.learn-main .eyebrow { font-family: var(--font-mono); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: var(--me); }
+.learn-main h1 { font-family: var(--font-display); font-size: clamp(1.8rem, 3vw, 2.5rem); line-height: 1.05; margin: 6px 0 10px; }
+.learn-main h2 { font-size: 1rem; margin: 0 0 6px; }
+.learn-main p { line-height: 1.65; }
+.learn-hero { display: grid; gap: 10px; padding-bottom: 18px; }
+.learn-cta { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.learn-cta .primary { background: var(--me); border-color: var(--me); color: var(--surface); font-weight: 600; }
+.learn-chapters { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; max-width: 1100px !important; }
+.learn-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 14px 16px; }
+.learn-card h2 { display: flex; gap: 8px; align-items: center; font-family: var(--font-display); font-size: 1.2rem; }
+.learn-card h2 span { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--me); color: var(--surface); font-size: 0.9rem; }
+.learn-card ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.learn-card li { display: grid; gap: 2px; }
+.learn-card a { font-weight: 600; color: var(--ink); }
+.learn-card a.ok::after { content: " ✓"; color: var(--ok); }
+.learn-card small { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+
+.lesson { display: grid; gap: 16px; }
+.lesson-one { font-size: 1.15rem; font-weight: 500; padding: 12px 16px; border-left: 4px solid var(--me); background: var(--surface); border-radius: 0 10px 10px 0; }
+.lesson-box { border-radius: var(--radius); padding: 12px 16px; border: 1px solid var(--line); background: var(--surface); }
+.lesson-box.analogy { border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); background: color-mix(in srgb, var(--warn) 7%, var(--surface)); }
+.lesson-box.example { border-color: color-mix(in srgb, var(--cold) 45%, var(--line)); background: color-mix(in srgb, var(--cold) 6%, var(--surface)); }
+.lesson-box.mistake { border-color: color-mix(in srgb, var(--hot) 45%, var(--line)); background: color-mix(in srgb, var(--hot) 6%, var(--surface)); }
+.lesson-box.curious { border-style: dashed; }
+.lesson-deep { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 10px 16px; }
+.lesson-deep summary { cursor: pointer; font-weight: 600; }
+.lesson-deep p { margin-top: 8px; }
+.lesson-check { border: 2px solid var(--me); border-radius: var(--radius); padding: 14px 16px; background: var(--surface); }
+.lesson-check form { display: grid; gap: 8px; }
+.lesson-answer { display: flex; gap: 8px; }
+.lesson-answer input { flex: 1; min-width: 0; font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink); }
+.lesson-answer button { background: var(--me); border-color: var(--me); color: var(--surface); font-weight: 600; }
+.lesson-fb:empty { display: none; }
+.lesson-fb { padding: 8px 12px; border-radius: 8px; font-size: 0.95rem; }
+.lesson-fb.ok { background: color-mix(in srgb, var(--ok) 14%, var(--surface)); }
+.lesson-fb.partial, .lesson-fb.hint { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+.lesson-fb.wrong { background: color-mix(in srgb, var(--hot) 10%, var(--surface)); }
+.lesson-qtools { display: flex; gap: 6px; flex-wrap: wrap; }
+.lesson-qtools button { font-size: 0.8rem; padding: 4px 10px; }
+.lesson-see ul, .lesson-notes ul { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.lesson-notes { display: grid; gap: 8px; }
+.lesson-notes li.empty { list-style: none; margin-left: -1.2em; color: var(--muted); font-size: 0.9rem; }
+.lesson-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.lesson-actions button.on { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.lesson-pager { display: flex; justify-content: space-between; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.lesson-pager a { font-weight: 600; }
+.lesson-pager .next { margin-left: auto; text-align: right; }
+.learn-filter { font: inherit; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); }
+.learn-gloss { display: grid; gap: 10px; margin: 0; }
+.learn-gloss > div { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.learn-gloss dt { font-weight: 700; }
+.learn-gloss dd { margin: 2px 0 0; color: var(--muted); line-height: 1.55; }
+.learn-gloss dd a { white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .learn { overflow: auto; grid-template-rows: auto auto; align-content: start; }
+  .learn-body { grid-template-columns: 1fr; }
+  .learn-nav { border-right: 0; border-bottom: 1px solid var(--line); max-height: 40vh; }
+  .learn-main { overflow: visible; padding-inline: 2px; }
+  .learn-brand small, .learn-meter { display: none; }
 }
